@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+/* Encrypt an operational snapshot with the public dashboard recipient key.
+ * No password or private recipient key is required. Never commit the input JSON.
+ * Usage: node automation/seal-snapshot.cjs input-private.json output.enc.json [index.html]
+ */
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const [input,output,index='index.html']=process.argv.slice(2);
+if(!input||!output)throw new Error('Provide separate input and output paths');
+const canonical=p=>fs.existsSync(p)?fs.realpathSync(p):path.join(fs.realpathSync(path.dirname(path.resolve(p))),path.basename(p));
+if(canonical(input)===canonical(output)||canonical(index)===canonical(output))throw new Error('Input, output and dashboard paths must be separate');
+const html=fs.readFileSync(index,'utf8');
+const config=JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)?.[1]||'null');
+if(!config?.publicKey)throw new Error('Dashboard public key not found');
+const snapshot=JSON.parse(fs.readFileSync(input,'utf8'));
+if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date)||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
+const recipient=crypto.createPublicKey({key:Buffer.from(config.publicKey,'base64'),type:'spki',format:'der'});
+if(recipient.asymmetricKeyType!=='ec'||recipient.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw new Error('Dashboard recipient must use ECDH P-256');
+const ephemeral=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const shared=crypto.diffieHellman({privateKey:ephemeral.privateKey,publicKey:recipient});
+const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
+const key=Buffer.from(crypto.hkdfSync('sha256',shared,salt,Buffer.from('thundernet-operational-v1'),32));
+const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+const ciphertext=Buffer.concat([cipher.update(JSON.stringify(snapshot),'utf8'),cipher.final(),cipher.getAuthTag()]);
+const envelope={version:1,publicKey:config.publicKey,ephemeral:ephemeral.publicKey.export({type:'spki',format:'der'}).toString('base64'),salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};
+shared.fill(0);key.fill(0);
+fs.writeFileSync(output,JSON.stringify(envelope)+'\n',{mode:0o644});
+console.log(JSON.stringify({output,date:snapshot.date,bytes:fs.statSync(output).size,sha256:crypto.createHash('sha256').update(fs.readFileSync(output)).digest('hex')}));
