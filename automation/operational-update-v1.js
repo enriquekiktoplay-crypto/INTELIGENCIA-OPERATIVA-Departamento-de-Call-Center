@@ -27,9 +27,21 @@ function selfTest(){
  if(actual!==expected)throw Error("Native AES-GCM cross-check vector failed");return true
 }
 function parse(r){return typeof r?.text==="string"?JSON.parse(r.text):r}
+function adaptGenesys(input,j){
+ const a=input?.structuredContent??input;
+ if(!Array.isArray(a?.datos))return a;
+ if(a.unidad_duraciones!=="segundos")throw Error("Unexpected Genesys duration unit");
+ const ms=x=>Number.isFinite(x)?Math.round(x*1000):null;
+ const metrics=r=>{const m=Object.fromEntries(Object.entries(r.metricas??{}).map(([k,v])=>[k,{...v,sum:ms(v.sum_s)}]));if(Number.isFinite(r.llamadas_salientes))m.nOutbound={count:r.llamadas_salientes};return m};
+ if(j<3)return {...a,colas:a.datos.map(r=>({nombre:r.cola,metricas:metrics(r)}))};
+ if(j<7)return {...a,agentes:a.datos.map(r=>({id:r.agente_id,nombre:r.agente,metricas:metrics(r)}))};
+ // Coverage must be checked against an independently obtained expected user count.
+ if(!Number.isInteger(a.usuarios_consultados))throw Error("Genesys presence requires independently verified expected user count");
+ return {...a,agentes:a.datos.map(r=>({id:r.agente_id,nombre:r.agente,estados:[...r.presencia_general.map(e=>({tipo:"tSystemPresence",estado:e.estado,milisegundos:ms(e.duracion_s)})),...r.estado_enrutamiento.map(e=>({tipo:"tAgentRoutingStatus",estado:e.estado,milisegundos:ms(e.duracion_s)}))]}))};
+}
 function normalize(date,raw,whatsappDaily){
  if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(date))throw Error("Unsupported month; never overwrite December with another month");
- const z=raw.map(parse),day=Number(date.slice(8)),label=["Voz","Mensajería","Correo"];
+ const z=raw.map((r,j)=>j<8?adaptGenesys(parse(r),j):parse(r)),day=Number(date.slice(8)),label=["Voz","Mensajería","Correo"];
  const n=x=>Number.isFinite(x)?x:null,m=(x,k,p="count")=>n(x?.metricas?.[k]?.[p]);
  if(z.length!==9)throw Error("Required reports: three queue channels, voice inbound/outbound, message and email agent reports, presence, Dakso");
  const q=z.slice(0,3).flatMap((a,j)=>{if(!Array.isArray(a.colas)||!a.colas.length)throw Error("Missing queues "+label[j]);return a.colas.map(r=>[label[j],r.nombre,m(r,"nOffered"),m(r,"tAnswered"),m(r,"tAbandon"),m(r,"tWait"),m(r,"tWait","sum"),m(r,"tHandle"),m(r,"tHandle","sum"),m(r,"oServiceLevel","numerator"),m(r,"oServiceLevel","denominator"),m(r,"nTransferred"),m(r,"tAnswered","sum"),m(r,"tAnswered")])});
