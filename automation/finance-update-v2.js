@@ -28,8 +28,10 @@ function installFinancialUpdateV2(revisionData) {
       const title=el.querySelector('h3')?.textContent?.trim()||'';
       if (title==='Meta directo · estimación'||title==='Meta · estimación base desde octubre') el.remove();
     }
-    const current=invoicePanel()+costReference(month);
-    return '<section id="finance-reconciled-v2" data-invoice="'+safe(invoice.number)+'">'+current+'</section>'+holder.innerHTML;
+    const current=name==='Gestión financiera'
+      ?invoicePanel()+costReference(month)
+      :card('WhatsApp · conciliación de noviembre',note('La estimación anterior de Meta para noviembre quedó sustituida por una factura conciliada. El importe aplicado y su desglose están en Gestión financiera, con el acceso de administrador habitual. El simulador conserva estimaciones de referencia y no se utiliza como total facturado.'));
+    return '<section id="finance-reconciled-v2"'+(name==='Gestión financiera'?' data-invoice="'+safe(invoice.number)+'"':'')+'>'+current+'</section>'+holder.innerHTML;
   };
   // Refresh the active view only after the full installation chain has completed.
 }

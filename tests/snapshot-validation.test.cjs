@@ -81,9 +81,11 @@ test('quality notice escapes source text and does not duplicate itself', () => {
   const d = fixture();
   d.whatsapp.difference = '<img src=x onerror=alert(1)>';
   const nodes = new Map();
+  const listeners = [], timers = [];
   const host = {prepend(el) {nodes.set(el.id, el);}};
   const c = vm.createContext({
-    currentPage: 'Dirección ejecutiva', period: {value: 'Diciembre'}, show() {},
+    currentPage: 'Dirección ejecutiva', period: {value: 'Diciembre', addEventListener(event, fn) {if(event==='change')listeners.push(fn);}}, show() {},
+    setTimeout(fn) {timers.push(fn);},
     card: (title, content) => title + content, table: () => '', note: s => s,
     document: {getElementById: id => id === 'content' ? host : nodes.get(id), createElement: () => ({style: {}, setAttribute() {}})}
   });
@@ -93,4 +95,9 @@ test('quality notice escapes source text and does not duplicate itself', () => {
   const html = nodes.get('quality-notice-v2').innerHTML;
   assert.ok(html.includes('&lt;img'));
   assert.ok(!html.includes('<img'));
+  nodes.clear(); // A prior month listener re-rendered the host directly.
+  listeners[0](); listeners[0]();
+  assert.equal(timers.length, 1);
+  timers.shift()();
+  assert.equal(nodes.size, 1);
 });
