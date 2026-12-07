@@ -1,0 +1,43 @@
+/* Authenticated loaders. The recipient private key remains encrypted by the existing login key. */
+let daily65=null,tipificationsV1=null;
+async function decryptOperationalEnvelopeV1(envelope,key){
+  const e=envelope;
+  if(e.version!==1||e.publicKey!==dailyConfig65.publicKey||!e.ciphertext||!e.ephemeral||bytes(e.iv).length!==12||bytes(e.salt).length!==16)throw Error('Formato cifrado inválido');
+  const privateDer=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(dailyConfig65.wrapIv)},key,bytes(dailyConfig65.encryptedPrivateKey));
+  let privateKey;
+  try{privateKey=await crypto.subtle.importKey('pkcs8',privateDer,{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);}
+  finally{new Uint8Array(privateDer).fill(0);}
+  const peer=await crypto.subtle.importKey('spki',bytes(e.ephemeral),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const shared=await crypto.subtle.deriveBits({name:'ECDH',public:peer},privateKey,256);
+  let hkdf;
+  try{hkdf=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);}
+  finally{new Uint8Array(shared).fill(0);}
+  const dataKey=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:bytes(e.salt),info:new TextEncoder().encode('thundernet-operational-v1')},hkdf,{name:'AES-GCM',length:256},false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(e.iv)},dataKey,bytes(e.ciphertext));
+  try{return JSON.parse(new TextDecoder().decode(plain));}
+  finally{new Uint8Array(plain).fill(0);}
+}
+async function loadDaily65(key){
+  try{
+    const res=await fetch(new URL('daily-2026-12.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if(!res.ok)throw Error('Carga no disponible');
+    const d=await decryptOperationalEnvelopeV1(await res.json(),key);
+    validateDailySnapshotV2(d);
+    if(d.date<revisionV2.baseline.date)throw Error('Corte anterior al respaldo validado');
+    d.loadStatus='daily';daily65=d;
+  }catch(e){
+    daily65=structuredClone(revisionV2.baseline);daily65.loadStatus='baseline';
+    console.warn('Carga diaria no disponible; se utiliza el respaldo verificado.',e.name);
+  }
+}
+async function loadTipificationsV1(key){
+  tipificationsV1=null;
+  try{
+    const res=await fetch(new URL('tipificaciones-2026-12.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!res.ok)throw Error('Tipificaciones no disponibles');
+    const d=await decryptOperationalEnvelopeV1(await res.json(),key);
+    validateTipificationsV1(d,daily65?.date);
+    if(!daily65||d.date!==daily65.date)throw Error('El corte de tipificaciones no coincide con el operativo');
+    tipificationsV1=d;
+  }catch(e){console.warn('Tipificaciones no disponibles para el corte operativo; no se muestran cifras de otro período.',e.name);}
+}

@@ -26,7 +26,7 @@ function fixture() {
   };
 }
 function harness(extra = {}) {
-  const context = vm.createContext(extra);
+  const context = vm.createContext({tipificationsV1: null, ...extra});
   vm.runInContext(loader, context);
   return context;
 }
@@ -66,15 +66,30 @@ test('rejects absent or falsely reconciled WhatsApp evidence', () => {
 test('JSON containing script terminators remains data after injection', () => {
   const hostile = '</ScRiPt><script>globalThis.injected=true</script><img src=x onerror=alert(1)>';
   const d = fixture(); d.agents[0][1] = hostile;
-  const c = harness({daily65: d});
-  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1]}","function installFinancialUpdateV2(){}","function installOperationalQualityV2(){}","function installInterfaceUpdateV1(){}"]', c);
+  const calls = [];
+  const c = harness({daily65: d, tipificationsV1: {label: hostile}, validateTipificationsV1(value, date) {calls.push({value, date}); return value;}});
+  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1];globalThis.installOrder=[\\\"dashboard\\\"]}","function installFinancialUpdateV2(){installOrder.push(\\\"finance\\\")}","function installOperationalQualityV2(){installOrder.push(\\\"quality\\\")}","function installTipificationsV1(d){globalThis.receivedTip=d.label;installOrder.push(\\\"tipifications\\\")}","function installInterfaceUpdateV1(){installOrder.push(\\\"interface\\\")}"]', c);
   const patched = c.patchRevisionV2('<html><script>var currentPage="home";function show(){}</script></html>');
   assert.equal((patched.match(/<\/script/gi) || []).length, 1);
   const script = patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>'));
   const output = vm.createContext({});
   vm.runInContext(script, output);
   assert.equal(output.received, hostile);
+  assert.equal(output.receivedTip, hostile);
   assert.equal(output.injected, undefined);
+  assert.deepEqual(Array.from(output.installOrder), ['dashboard', 'finance', 'quality', 'tipifications', 'interface']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].date, d.date);
+});
+
+test('missing tipifications stay null while the operational dashboard installs', () => {
+  const c = harness({daily65: fixture()});
+  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(){globalThis.dailyInstalled=true}","function installFinancialUpdateV2(){}","function installOperationalQualityV2(){}","function installTipificationsV1(d){globalThis.receivedTip=d}","function installInterfaceUpdateV1(){}"]', c);
+  const patched = c.patchRevisionV2('<html><script>var currentPage="home";function show(){}</script></html>');
+  const output = vm.createContext({});
+  vm.runInContext(patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>')), output);
+  assert.equal(output.dailyInstalled, true);
+  assert.equal(output.receivedTip, null);
 });
 
 test('quality notice escapes source text and does not duplicate itself', () => {

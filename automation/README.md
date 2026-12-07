@@ -2,7 +2,7 @@
 
 Este flujo actualiza el corte operativo de **diciembre de 2026** y conserva las fuentes históricas. El normalizador rechaza otros meses para impedir que una ejecución de enero sobrescriba diciembre. Antes del cambio de mes hay que implementar y validar el nuevo período.
 
-Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publica la envoltura cifrada. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
+Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publican las envolturas cifradas. Desde la integración de tipificaciones, la ejecución ordinaria actualiza de forma atómica `daily-2026-12.enc.json` y `tipificaciones-2026-12.enc.json` con el mismo corte. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
 
 La actualización diaria validada y su publicación están autorizadas por el usuario. La tarea existente debe recuperar el código del `main` vigente y usar los conectores disponibles; no depende de que sobrevivan archivos temporales ni de una sesión abierta del dashboard. La comprobación visual con login complementa las validaciones de datos, cifrado y despliegue cuando ese acceso está disponible. No se necesita pedir de nuevo la contraseña ni la aprobación rutinaria de publicación. Esta autorización no elimina los controles de acceso de la plataforma: un bloqueo real debe informarse con su motivo exacto y sin desactivar por iniciativa propia los siguientes intentos programados.
 
@@ -148,3 +148,83 @@ Después de validar, copiar **solo la envoltura cifrada** al archivo operativo d
 Para una actualización exclusivamente de datos, validar el snapshot real con el validador de la aplicación y las pruebas de compatibilidad de cifrado antes de publicar. Comprobar después el commit exacto desplegado, `READY`, el alias de producción y la correspondencia del archivo cifrado. Cuando esté disponible el acceso habitual, comprobar además la apertura real, el corte, las cifras y las notas de cobertura. En cambios de interfaz, validar también navegación y filtros. Un despliegue `READY` por sí solo no acredita una validación funcional. No crear enlaces temporales de Vercel: el usuario los rechazó expresamente.
 
 Actualizar la automatización existente con el SHA revisado del normalizador, los controles de cobertura y la ruta del sellador. Conservar su horario y evitar crear una tarea duplicada.
+
+## 7. Tipificaciones de Thor y Genesys
+
+La autorización expresa del usuario del 07/12/2026 incluye consultar, validar, cifrar y publicar las tipificaciones en el mismo repositorio público y en la actualización diaria existente. La integración inicial conserva el archivo operativo ya validado y añade el archivo de tipificaciones para su mismo corte. En las siguientes ejecuciones, publicar ambos archivos en **un solo commit**, sin mezclar fechas. Un fallo de consulta o una respuesta truncada impide reemplazar el corte válido; una parcialidad de métricas documentada por la fuente se conserva como `null` con su cobertura, sin imputación.
+
+### Consultas requeridas
+
+Genesys:
+
+- `listar_tipificaciones({})` y `listar_colas({})` como catálogos independientes.
+- `reporte_tipificaciones({inicio, fin})`, sin filtro de canal, para el MTD completo: primer día a las 00:00 `-04:00` hasta el día siguiente al corte, fin exclusivo. El endpoint admite un máximo de 31 días.
+- Una consulta del mismo reporte por cada día cerrado, conservando los intervalos originales.
+- Una consulta MTD adicional con `canal: "chat"` para verificar explícitamente ese canal, incluso si no tiene registros.
+
+Thor / Dakso:
+
+- `outcome_variables_breakdown({from_date, to_date, row: "support_item", tz: "America/Caracas"})` para el MTD completo y para cada día cerrado. Las fechas son inclusivas y `flow_id` se omite para consultar toda la organización (`flowId: null`).
+- Conservar `period`, `conversations`, `coverage` para `support_item` y `distribution` completos. Verificar que la suma de todas las filas de `distribution.top` coincide con su total y que su longitud coincide con `coverage.distinctValues`. Un resultado top-N truncado no es una distribución completa.
+- Esta dimensión no ofrece un filtro o desglose nativo por canal. No etiquetarla como WhatsApp ni repartir sus valores entre canales. `support_item` es distinto de `intents`, motivos de transferencia, estados y desenlaces; no sustituirlo por esos campos.
+
+### Construcción del archivo de tipificaciones
+
+`automation/tipifications-data-v1.js` es código público sin acceso a red. Expone `normalizeTipificationsV1(cutoff, genesysBundle, thorBundle, queriedAt)` y `validateTipificationsV1(snapshot, expectedDate)`, tanto en Node como en el cliente. Antes de ejecutarlo, revisar el SHA fijado en la automatización y cualquier cambio posterior.
+
+Preparar los bundles **fuera del repositorio**, a partir de las respuestas reales sin su envoltura de transporte:
+
+```js
+const genesysBundle = {
+  schemaVersion: 1, source: 'Genesys Cloud', cutoff,
+  catalogue: respuestaListarTipificaciones,
+  queues: respuestaListarColas,
+  monthToDate: respuestaTipificacionesMTD,
+  daily: [{date: dia, report: respuestaTipificacionesDelDia}], // todos los días
+  chat: respuestaTipificacionesChatMTD
+};
+const thorBundle = {
+  schemaVersion: 1, source: 'DAKSO THOR',
+  period: {from: primerDia, to: cutoff, tz: 'America/Caracas'},
+  mtd: respuestaSupportItemMTD,
+  daily: respuestasSupportItemDeTodosLosDias,
+  limitations: notasDeAlcanceDeLaFuente
+};
+const {normalizeTipificationsV1, validateTipificationsV1} = require('./automation/tipifications-data-v1.js');
+const tips = normalizeTipificationsV1(cutoff, genesysBundle, thorBundle, instanteISORealDeFinDeRecopilacion);
+validateTipificationsV1(tips, snapshotOperativo.date);
+```
+
+El normalizador sólo conserva los agregados necesarios: identificadores y nombres de categorías y colas, canal Genesys, conteos, sumas de duración, distribución y metadatos de cobertura. No incorpora conversaciones individuales, teléfonos, contratos, referencias de pago ni transcripciones. Los datos se publican únicamente cifrados. El catálogo de Genesys también permanece dentro del archivo cifrado.
+
+El payload tiene `kind: "tipifications"`, `schemaVersion: 1`, `date`, `period`, `timezone`, `queriedAt` y dos fuentes independientes, `genesys` y `thor`. Cada fuente contiene `mtd`, `daily` y `reconciliation`. El validador comprueba el corte, el intervalo, todos los días sin duplicados, los catálogos, filas, totales, unidades, nulos y la consulta explícita de chat. El mes admitido actualmente es diciembre de 2026, igual que el normalizador operativo.
+
+### Definiciones y tratamiento de ausencias
+
+Genesys cuenta **tramos con ACW** mediante `tAcw.count`, que no equivale a clientes o conversaciones únicas. `count` es el total estricto y queda `null` cuando falta un conteo; `observedCount` conserva la suma de los conteos conocidos, con esa etiqueta. Una fila sin código se conserva como `kind: "sin_codigo"` e ID estable `__sin_codigo__` a partir del ID `null` original. No calcular esa categoría por diferencia. El TMO se obtiene de `handleSeconds / handled` (`tHandle.sum_s / tHandle.count`), con su propio denominador. No promediar porcentajes ni TMO de filas, y no dividir duraciones de manejo entre cierres ACW.
+
+Thor conserva por separado el **conteo de distribución**, sus transferidos, las **conversaciones con variable según cobertura** y las **conversaciones elegibles**. La cobertura usa estos dos últimos valores. Si la distribución y la cobertura difieren, conservar ambos y mostrar la discrepancia sin atribuir una causa no documentada. La distribución completa puede cubrir sólo una parte de las conversaciones elegibles; su porcentaje por categoría usa el total de distribución, no el volumen operativo ni un supuesto total de clientes. Los nombres originales se conservan.
+
+`reconciliation` compara la suma diaria de **conteos observados** con el MTD, conservando `observedMtd`, `observedDaily`, `difference` y `reconciled`. Esa igualdad no acredita por sí sola la igualdad de otros indicadores o de las bases de conversaciones. Si las consultas son válidas pero difieren, conservar la observación original y su aviso. No ajustar días ni sustituir un conteo ausente por cero.
+
+### Cifrado, publicación y cliente
+
+Usar el mismo sellador nativo y la misma clave pública receptora del dashboard. El sellador valida el tipo de tipificaciones antes de cifrar:
+
+```bash
+node automation/seal-snapshot.cjs ../private-data/tipifications.snapshot.json ../private-data/tipificaciones.next.enc.json index.html
+```
+
+No modificar claves ni pedir la contraseña para publicar. `automation/secure-loaders-v1.js` abre ambas envolturas sólo después de la autenticación habitual. El cliente valida que el corte de tipificaciones coincide con el operativo; un error de carga, manipulación o fecha distinta deja esa sección sin datos e identifica la ausencia, sin mostrar cifras antiguas como actuales. El respaldo operativo y los controles administrativos existentes se conservan.
+
+La vista **Tipificaciones** separa fuentes, rango de fechas, ranking, tabla y tendencia diaria. Genesys permite filtros de canal y cola. Thor presenta su alcance organizacional sin un canal inferido. El período completo usa las filas MTD; un subrango usa sus observaciones diarias. Los meses sin fuente incorporada se identifican como no disponibles.
+
+Después de modificar los módulos públicos de validación o carga, sincronizar las copias integradas del HTML y comprobar que sólo cambió código público:
+
+```bash
+node automation/sync-client.cjs
+node --test tests/tipifications-data.test.cjs tests/tipifications-ui.test.cjs tests/secure-loaders.test.cjs tests/snapshot-validation.test.cjs
+node tests/seal-snapshot.test.cjs
+```
+
+Las pruebas públicas usan exclusivamente fixtures y claves sintéticas. Validar además el payload real de forma privada y verificar tras publicar el commit exacto, estado `READY`, alias de producción y hashes de los archivos servidos. Conservar la distinción entre estas comprobaciones y una sesión real del dashboard abierta con contraseña.

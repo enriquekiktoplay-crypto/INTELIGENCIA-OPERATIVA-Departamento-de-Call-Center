@@ -15,7 +15,9 @@ const html=fs.readFileSync(index,'utf8');
 const config=JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)?.[1]||'null');
 if(!config?.publicKey)throw new Error('Dashboard public key not found');
 const snapshot=JSON.parse(fs.readFileSync(input,'utf8'));
-if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date)||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
+if(snapshot.kind==='tipifications'){
+  require('./tipifications-data-v1.js').validateTipificationsV1(snapshot);
+}else if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date)||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
 const recipient=crypto.createPublicKey({key:Buffer.from(config.publicKey,'base64'),type:'spki',format:'der'});
 if(recipient.asymmetricKeyType!=='ec'||recipient.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw new Error('Dashboard recipient must use ECDH P-256');
 const ephemeral=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});

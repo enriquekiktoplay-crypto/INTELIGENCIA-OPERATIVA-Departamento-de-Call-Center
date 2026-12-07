@@ -1,0 +1,192 @@
+'use strict';
+// Synthetic data only. The public tests contain no company codes, queues, or counts.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const {normalizeTipificationsV1, validateTipificationsV1} = require('../automation/tipifications-data-v1.js');
+
+const TZ = 'America/Caracas';
+const CUT = '2026-12-02';
+const CAPTURE = '2026-12-03T12:00:00Z';
+const p = (from, to = from) => ({from, to, tz: TZ});
+const copy = value => JSON.parse(JSON.stringify(value));
+
+function row(id, n, handled = n, channel = 'voice') {
+  const missing = id === null;
+  return {tipificacion_id: id, tipificacion: missing ? 'Sin código' : 'Synthetic ' + id,
+    tipo_codigo: missing ? 'sin_codigo' : 'configurada', nombre_resuelto: true,
+    cola_id: 'synthetic-queue', cola: 'Synthetic queue', canal: channel,
+    cierres: n, tramos_manejados: handled,
+    metricas: {...(n === null ? {} : {tAcw: {count: n, sum_s: n * 5}}),
+      ...(handled === null ? {} : {tHandle: {count: handled, sum_s: handled * 20}})}};
+}
+function genesysReport(from, to, rows, channel) {
+  const observed = rows.reduce((n, r) => n + (r.cierres ?? 0), 0);
+  const missing = rows.filter(r => r.cierres === null).length;
+  const until = new Date(Date.parse(to + 'T00:00:00-04:00') + 86400000).toISOString();
+  return {fuente: 'Genesys Cloud', inicio: from + 'T00:00:00-04:00', fin_exclusivo: until,
+    zona_horaria: TZ, unidad_conteo: 'tramos_de_atencion_con_ACW', unidad_duraciones: 'segundos', granularidad: 'intervalo_completo',
+    ...(channel ? {canal: channel} : {}), disponible: true, estado: missing ? 'parcial' : 'disponible',
+    catalogo: {disponible: true, total: 2}, advertencias: missing ? ['Synthetic missing ACW metric.'] : [],
+    resumen: {cierres_acw: missing ? null : observed, cierres_acw_observados: observed,
+      filas_sin_conteo_acw: missing, tipificaciones_distintas: new Set(rows.filter(r => r.tipificacion_id !== null).map(r => r.tipificacion_id)).size,
+      tramos_manejados: rows.some(r => r.tramos_manejados === null) ? null : rows.reduce((n, r) => n + r.tramos_manejados, 0)}, datos: rows};
+}
+function thorReport(from, to, eligible, tagged, rows) {
+  return {period: p(from, to), flowId: null, conversations: eligible,
+    coverage: {key: 'support_item', conversations: tagged, coveragePct: Math.round(tagged / eligible * 1000) / 10, distinctValues: rows.length},
+    distribution: {status: 'ok', dim: 'support_item', conversations: rows.reduce((n, r) => n + r.count, 0),
+      transferred: rows.reduce((n, r) => n + r.transferred, 0), top: rows}};
+}
+function fixture() {
+  const g = {schemaVersion: 1, source: 'Genesys Cloud', cutoff: CUT,
+    catalogue: {fuente: 'Genesys Cloud', datos: ['a', 'b'].map(id => ({tipificacion_id: id, tipificacion: 'Synthetic ' + id}))},
+    queues: {datos: [{cola_id: 'synthetic-queue', cola: 'Synthetic queue'}]},
+    monthToDate: genesysReport('2026-12-01', CUT, [row('a', 4), row('b', 2), row(null, null, 3)]),
+    daily: [
+      {date: '2026-12-01', report: genesysReport('2026-12-01', '2026-12-01', [row('a', 2), row('b', null), row(null, null, 1)])},
+      {date: CUT, report: genesysReport(CUT, CUT, [row('a', 2), row('b', 2), row(null, null, 2)])}
+    ], chat: genesysReport('2026-12-01', CUT, [], 'chat')};
+  const t = {schemaVersion: 1, source: 'DAKSO THOR', period: p('2026-12-01', CUT), limitations: ['Synthetic scope limitation.'],
+    mtd: thorReport('2026-12-01', CUT, 10, 6, [{value: 'synthetic_a', count: 4, transferred: 1}, {value: 'synthetic_b', count: 3, transferred: 2}]),
+    daily: [
+      thorReport('2026-12-01', '2026-12-01', 4, 2, [{value: 'synthetic_a', count: 2, transferred: 0}, {value: 'synthetic_b', count: 1, transferred: 1}]),
+      thorReport(CUT, CUT, 6, 4, [{value: 'synthetic_a', count: 2, transferred: 1}, {value: 'synthetic_b', count: 2, transferred: 1}])
+    ]};
+  return {g, t};
+}
+function normalize(f = fixture()) { return normalizeTipificationsV1(CUT, f.g, f.t, CAPTURE); }
+
+test('preserves independent partial periods, missing metrics, and different Thor count units', () => {
+  const s = normalize();
+  assert.equal(validateTipificationsV1(s, CUT), s);
+  assert.deepEqual(s.genesys.mtd.totals, {count: null, observedCount: 6, missingCountRows: 1, distinctCodes: 2, handled: 9});
+  assert.equal(s.genesys.daily[0].totals.missingCountRows, 2);
+  assert.equal(s.genesys.daily[0].rows.find(r => r.id === 'b').count, null);
+  assert.equal(s.genesys.mtd.rows.find(r => r.id === 'b').count, 2);
+  assert.equal(s.genesys.mtd.rows.find(r => r.kind === 'sin_codigo').id, '__sin_codigo__');
+  assert.equal(s.genesys.mtd.rows.find(r => r.kind === 'sin_codigo').acwSeconds, null);
+  assert.equal(s.genesys.mtd.coverage.status, 'partial');
+  assert.deepEqual(s.genesys.mtd.coverage.chat, {status: 'verified-empty', observedCount: 0, missingCountRows: 0});
+  assert.deepEqual(s.genesys.reconciliation, {observedMtd: 6, observedDaily: 6, difference: 0, reconciled: true});
+  assert.equal(s.thor.mtd.totals.count, 7);
+  assert.equal(s.thor.mtd.totals.taggedConversations, 6);
+  assert.equal(s.thor.mtd.totals.eligibleConversations, 10);
+  assert.equal(s.thor.mtd.totals.coveragePct, 60);
+  assert.equal(s.thor.mtd.totals.transferred, 3);
+  assert.equal(s.thor.channelAvailable, false);
+  assert.equal(s.thor.mtd.coverage.status, 'partial');
+});
+
+test('preserves nonreconciled observed series without changing either source', () => {
+  const f = fixture();
+  f.g.daily[1].report = genesysReport(CUT, CUT, [row('a', 3), row('b', 2), row(null, null, 2)]);
+  f.t.daily[1] = thorReport(CUT, CUT, 6, 4, [{value: 'synthetic_a', count: 3, transferred: 1}, {value: 'synthetic_b', count: 2, transferred: 1}]);
+  const s = normalize(f);
+  assert.deepEqual(s.genesys.reconciliation, {observedMtd: 6, observedDaily: 7, difference: 1, reconciled: false});
+  assert.deepEqual(s.thor.reconciliation, {observedMtd: 7, observedDaily: 8, difference: 1, reconciled: false});
+  assert.equal(s.genesys.mtd.totals.count, null);
+  assert.match(s.genesys.mtd.coverage.notes.join(' '), /difiere/);
+  assert.equal(validateTipificationsV1(s), s);
+});
+
+test('rejects failed, incomplete, truncated, or channel-filtered source queries', () => {
+  const mutations = [
+    f => { f.g.monthToDate.disponible = false; },
+    f => { f.g.monthToDate.estado = 'error'; },
+    f => { f.g.monthToDate.catalogo.disponible = false; },
+    f => { f.g.catalogue.datos.pop(); },
+    f => { delete f.g.chat; },
+    f => { f.g.chat.disponible = false; },
+    f => { f.g.monthToDate.canal = 'voice'; },
+    f => { f.g.daily[0].report.canal = 'voice'; },
+    f => { f.t.mtd.distribution.status = 'partial'; },
+    f => { f.t.mtd.flowId = 'synthetic-filtered-flow'; },
+    f => { delete f.t.daily[0].flowId; },
+    f => { f.t.mtd.distribution.top.pop(); },
+    f => { f.t.mtd.distribution.top.pop(); f.t.mtd.coverage.distinctValues--; },
+    f => { f.g.monthToDate.datos.pop(); },
+    f => { f.g.monthToDate.advertencias = null; }
+  ];
+  for (const mutate of mutations) { const f = fixture(); mutate(f); assert.throws(() => normalize(f)); }
+});
+
+test('requires every exact local day, correct end-exclusive interval, and matching timezone', () => {
+  for (const mutate of [
+    f => { f.g.daily.pop(); },
+    f => { f.g.daily[1] = copy(f.g.daily[0]); },
+    f => { f.t.daily[1] = copy(f.t.daily[0]); },
+    f => { f.t.daily[1].period.to = '2026-12-03'; },
+    f => { f.g.daily[0].report.fin_exclusivo = '2026-12-02T00:00:00Z'; },
+    f => { f.g.monthToDate.zona_horaria = 'UTC'; },
+    f => { f.t.period.tz = 'UTC'; },
+    f => { f.g.cutoff = '2026-12-03'; }
+  ]) { const f = fixture(); mutate(f); assert.throws(() => normalize(f)); }
+  const f = fixture();
+  assert.throws(() => normalizeTipificationsV1('2026-12-32', f.g, f.t, CAPTURE));
+  assert.throws(() => normalizeTipificationsV1('2027-01-02', f.g, f.t, CAPTURE), /mes no compatible/);
+  assert.throws(() => normalizeTipificationsV1(CUT, f.g, f.t, '2026-12-03T12:00:00'));
+});
+
+test('checks catalog identities, queue names, duplicates, units, and metric denominators', () => {
+  for (const mutate of [
+    f => { f.g.monthToDate.datos[0].tipificacion = 'Unverified name'; },
+    f => { f.g.monthToDate.datos[0].cola = 'Unverified queue'; },
+    f => { f.g.catalogue.datos.push(copy(f.g.catalogue.datos[0])); },
+    f => { f.g.monthToDate.datos.push(copy(f.g.monthToDate.datos[0])); },
+    f => { f.g.monthToDate.datos[0].metricas.tAcw.count++; },
+    f => { f.g.monthToDate.datos[0].metricas.tHandle.count++; },
+    f => { f.g.monthToDate.unidad_duraciones = 'milisegundos'; },
+    f => { f.g.monthToDate.datos[0].canal = 'sms'; },
+    f => { f.g.monthToDate.datos[0].metricas.tAcw.sum_s = -1; },
+    f => { f.t.mtd.conversations = 100; },
+    f => { f.t.mtd.distribution.top[0].transferred = 20; },
+    f => { f.t.mtd.distribution.top[0].count = NaN; }
+  ]) { const f = fixture(); mutate(f); assert.throws(() => normalize(f)); }
+});
+
+test('explicit chat with records must match the same MTD groups', () => {
+  const f = fixture();
+  const chatRow = row('a', 2, 2, 'chat');
+  f.g.monthToDate = genesysReport('2026-12-01', CUT, [...f.g.monthToDate.datos, chatRow]);
+  f.g.chat = genesysReport('2026-12-01', CUT, [chatRow], 'chat');
+  const s = normalize(f);
+  assert.equal(s.genesys.mtd.coverage.chat.status, 'verified-with-records');
+  assert.equal(s.genesys.mtd.coverage.chat.observedCount, 2);
+  f.g.chat = genesysReport('2026-12-01', CUT, [row('a', 3, 3, 'chat')], 'chat');
+  assert.throws(() => normalize(f), /chat no concilia/);
+});
+
+test('validator rejects tampering and fabricated completeness after normalization', () => {
+  for (const mutate of [
+    s => { s.genesys.mtd.rows.find(r => r.count === null).count = 0; },
+    s => { s.genesys.mtd.totals.count = 6; },
+    s => { s.genesys.mtd.coverage.status = 'ok'; },
+    s => { s.genesys.mtd.coverage.notes = []; },
+    s => { delete s.genesys.mtd.coverage.chat; },
+    s => { s.genesys.mtd.coverage.chat.observedCount = 1; },
+    s => { s.genesys.daily[1].date = s.genesys.daily[0].date; },
+    s => { s.genesys.mtd.rows[0].name = 'Wrong'; },
+    s => { s.genesys.mtd.rows[0].handled = Infinity; },
+    s => { s.genesys.reconciliation.reconciled = false; },
+    s => { s.thor.reconciliation.difference = 1; },
+    s => { s.thor.channelAvailable = true; },
+    s => { s.date = '2027-01-02'; },
+    s => { s.thor.mtd.totals.coveragePct = 70; },
+    s => { s.thor.mtd.coverage.status = 'ok'; },
+    s => { s.thor.daily[0].rows.push(copy(s.thor.daily[0].rows[0])); }
+  ]) { const s = normalize(); mutate(s); assert.throws(() => validateTipificationsV1(s)); }
+  assert.throws(() => validateTipificationsV1(normalize(), '2026-12-01'), /corte/);
+});
+
+test('normalizer and validator expose browser globals without requiring Node', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../automation/tipifications-data-v1.js'), 'utf8');
+  const context = vm.createContext({});
+  vm.runInContext(code, context);
+  const f = fixture();
+  const s = context.normalizeTipificationsV1(CUT, f.g, f.t, CAPTURE);
+  assert.equal(context.validateTipificationsV1(s, CUT), s);
+  assert.equal(s.genesys.mtd.totals.count, null);
+});

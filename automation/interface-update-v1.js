@@ -85,7 +85,7 @@ function installInterfaceUpdateV1(snapshot) {
   const groups = [
     ['Visión general', ['Último corte', 'Dirección ejecutiva', 'Departamentos', 'Clientes y sedes']],
     ['Operación y equipo', ['Genesys Cloud', 'Personal', 'Rendimiento de agentes', 'Estados usuarios', 'Guardias y horarios']],
-    ['Canales y automatización', ['Thor y Dakso', 'Odoo', 'WhatsApp']],
+    ['Canales y automatización', ['Thor y Dakso', 'Tipificaciones', 'Odoo', 'WhatsApp']],
     ['Gestión y control', ['Gestión financiera', 'Impacto evolutivos', 'Incidentes y proyectos', 'Gestión regulatoria', 'Control de información']]
   ];
   const buttonLabel = b => (b.dataset.page || b.textContent).replace(/\s*🔒\s*/g, '').trim();
@@ -171,6 +171,7 @@ function installInterfaceUpdateV1(snapshot) {
     'Rendimiento de agentes':'Filtra y consulta la actividad registrada.',
     'Estados usuarios':'Presencia y enrutamiento, con su cobertura.',
     'Thor y Dakso':'Resultados de atención y evolución del canal virtual.',
+    'Tipificaciones':'Motivos de atención de Thor y Genesys, con su cobertura y fechas.',
     'Personal':'Estructura organizacional e inventario de usuarios.',
     'Personal de Soporte':'Estructura organizacional e inventario de usuarios.',
     'Clientes y sedes':'Bases de clientes y comparativas por sede.',

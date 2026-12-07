@@ -1,0 +1,232 @@
+'use strict';
+// Synthetic credentials and data only. Never decrypt a production key or request its password.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+const {spawnSync} = require('node:child_process');
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const root = path.resolve(__dirname, '..');
+const source = name => fs.readFileSync(path.join(root, 'automation', name), 'utf8');
+const clone = value => JSON.parse(JSON.stringify(value));
+const bytes = value => Uint8Array.from(Buffer.from(value, 'base64'));
+const b64 = value => Buffer.from(value).toString('base64');
+const dates = cutoff => Array.from({length: Number(cutoff.slice(8))}, (_, i) => cutoff.slice(0, 8) + String(i + 1).padStart(2, '0'));
+const period = (from, to) => ({from, to, tz: 'America/Caracas'});
+
+function dailyFixture(date = '2026-12-02') {
+  const n = Number(date.slice(8));
+  return {
+    date,
+    q: [['Voz', 'Synthetic queue', 4, 3, 1, 4, 1000, 3, 3000, 2, 3, 0, 600, 3]],
+    agents: [['synthetic-agent', 'Synthetic agent', 'Voz', 3, 1, 500, 0, 1]],
+    state: {users: 1, rows: [['synthetic-agent', 'Synthetic agent', [['P', 'Disponible', 1000]]]],
+      verification: {source: 'independent-roster', exactIdMatch: true, expectedUsers: 1, returnedUsers: 1, batches: 1}},
+    thor: {total: n * 4, days: Array(n).fill(4), resolved: n * 2, resolvedConfirmed: n,
+      resolvedUnconfirmed: n, transferred: n, abandoned: n, failed: 0, noNeed: 0,
+      outcomesTotal: n * 4, rate: 50, messages: n * 12, credit: n * 3.5, recontacts: 0,
+      preview: 0, cityCoverage: null, hour: [['08:00', n]], cities: [], motives: [], transfers: []},
+    whatsapp: {total: n * 3, observedDaily: Array(n).fill(3), observedSum: n * 3,
+      difference: 0, reconciled: true, dailyStatus: 'reconciled'},
+    whatsappDaily: Array(n).fill(3), coverage: {chat: 'verified-empty'}
+  };
+}
+
+function tipificationsFixture(date = '2026-12-02') {
+  const days = dates(date), p = period(days[0], date);
+  const genesysReport = (p, n) => ({period: p, rows: [{id: 'synthetic-code', name: 'Synthetic disposition',
+    kind: 'configurada', queueId: 'synthetic-queue', queue: 'Synthetic queue', channel: 'message',
+    count: n * 2, handled: n * 2, acwSeconds: n * 6, handleSeconds: n * 10}],
+    totals: {count: n * 2, observedCount: n * 2, missingCountRows: 0, distinctCodes: 1, handled: n * 2},
+    coverage: {status: 'ok', notes: []}});
+  const thorReport = (p, n) => ({period: p, rows: [{id: 'synthetic-label', name: 'Synthetic label', count: n, transferred: 0}],
+    totals: {count: n, transferred: 0, taggedConversations: n, eligibleConversations: n, coveragePct: 100},
+    coverage: {status: 'ok', notes: []}});
+  const reconcile = n => ({observedMtd: n, observedDaily: n, difference: 0, reconciled: true});
+  const g = genesysReport(p, days.length);
+  g.coverage.chat = {status: 'verified-empty', observedCount: 0, missingCountRows: 0};
+  return {kind: 'tipifications', schemaVersion: 1, date, timezone: 'America/Caracas',
+    queriedAt: '2026-12-03T12:00:00Z', period: p,
+    genesys: {source: 'Genesys Cloud', unit: 'tramos_de_atencion_con_ACW',
+      catalog: [{id: 'synthetic-code', name: 'Synthetic disposition'}], mtd: g,
+      daily: days.map(d => ({date: d, ...genesysReport(period(d, d), 1)})), reconciliation: reconcile(days.length * 2)},
+    thor: {source: 'Thor / Dakso', unit: 'conteo_distribucion_support_item', dimension: 'output.support_item',
+      channelAvailable: false, mtd: thorReport(p, days.length),
+      daily: days.map(d => ({date: d, ...thorReport(period(d, d), 1)})), reconciliation: reconcile(days.length)}
+  };
+}
+
+async function environment(t, baseline = dailyFixture()) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thundernet-loaders-test-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const recipient = crypto.generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+  const loginBytes = crypto.randomBytes(32), wrapIv = crypto.randomBytes(12);
+  const wrapped = crypto.createCipheriv('aes-256-gcm', loginBytes, wrapIv);
+  const privateDer = recipient.privateKey.export({format: 'der', type: 'pkcs8'});
+  const encryptedPrivateKey = Buffer.concat([wrapped.update(privateDer), wrapped.final(), wrapped.getAuthTag()]);
+  privateDer.fill(0);
+  const config = {publicKey: b64(recipient.publicKey.export({format: 'der', type: 'spki'})),
+    wrapIv: b64(wrapIv), encryptedPrivateKey: b64(encryptedPrivateKey)};
+  const key = await crypto.webcrypto.subtle.importKey('raw', loginBytes, {name: 'AES-GCM'}, false, ['decrypt']);
+  loginBytes.fill(0);
+  const index = path.join(dir, 'index.html');
+  fs.writeFileSync(index, 'const dailyConfig65=' + JSON.stringify(config) + ';');
+  let sequence = 0;
+  function seal(snapshot) {
+    const prefix = path.join(dir, String(sequence++));
+    fs.writeFileSync(prefix + '.json', JSON.stringify(snapshot), {mode: 0o600});
+    const result = spawnSync(process.execPath, [path.join(root, 'automation/seal-snapshot.cjs'), prefix + '.json', prefix + '.enc.json', index], {encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(fs.readFileSync(prefix + '.enc.json', 'utf8'));
+  }
+  const routes = new Map(), requests = [], warnings = [];
+  const context = vm.createContext({
+    dailyConfig65: config, crypto: crypto.webcrypto, TextEncoder, TextDecoder, URL, AbortSignal,
+    structuredClone, bytes, location: {href: 'https://synthetic.invalid/'},
+    console: {warn(...args) {warnings.push(args);}},
+    async fetch(url, options) {
+      const name = new URL(url).pathname.slice(1);
+      requests.push({name, options});
+      const entry = routes.get(name);
+      if (entry instanceof Error) throw entry;
+      return {ok: entry !== undefined && entry !== null, async json() {return clone(entry);}};
+    }, baseline
+  });
+  vm.runInContext(source('tipifications-data-v1.js'), context);
+  vm.runInContext(source('load-update-v2.js'), context);
+  vm.runInContext(source('secure-loaders-v1.js'), context);
+  if (baseline) vm.runInContext('revisionV2={baseline};', context);
+  return {key, config, context, seal, routes, requests, warnings,
+    daily: () => vm.runInContext('daily65', context), tips: () => vm.runInContext('tipificationsV1', context)};
+}
+
+function corrupt(value) {
+  const changed = Buffer.from(value, 'base64');
+  changed[0] ^= 1;
+  return b64(changed);
+}
+
+test('native sealer decrypts through browser loaders with a synthetically wrapped existing login key', async t => {
+  const env = await environment(t), daily = dailyFixture(), tips = tipificationsFixture();
+  const dailyEnvelope = env.seal(daily), tipsEnvelope = env.seal(tips);
+  assert.deepEqual(clone(await env.context.decryptOperationalEnvelopeV1(dailyEnvelope, env.key)), daily);
+  assert.deepEqual(clone(await env.context.decryptOperationalEnvelopeV1(tipsEnvelope, env.key)), tips);
+  env.routes.set('daily-2026-12.enc.json', dailyEnvelope);
+  env.routes.set('tipificaciones-2026-12.enc.json', tipsEnvelope);
+  await env.context.loadDaily65(env.key);
+  await env.context.loadTipificationsV1(env.key);
+  assert.deepEqual(clone(env.daily()), {...daily, loadStatus: 'daily'});
+  assert.deepEqual(clone(env.tips()), tips);
+  assert.equal(env.warnings.length, 0);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json']);
+  assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
+});
+
+test('browser decryption rejects ciphertext tampering, changed salt or IV, and a different recipient', async t => {
+  const env = await environment(t), envelope = env.seal(dailyFixture());
+  for (const field of ['ciphertext', 'salt', 'iv']) {
+    await assert.rejects(env.context.decryptOperationalEnvelopeV1({...envelope, [field]: corrupt(envelope[field])}, env.key), {name: 'OperationError'});
+  }
+  const other = crypto.generateKeyPairSync('ec', {namedCurve: 'prime256v1'});
+  const otherPublic = b64(other.publicKey.export({format: 'der', type: 'spki'}));
+  await assert.rejects(env.context.decryptOperationalEnvelopeV1({...envelope, publicKey: otherPublic}, env.key), /Formato cifrado/);
+  await assert.rejects(env.context.decryptOperationalEnvelopeV1({...envelope, ephemeral: otherPublic}, env.key), {name: 'OperationError'});
+  for (const mutation of [{version: 2}, {iv: b64(Buffer.alloc(11))}, {salt: b64(Buffer.alloc(15))}]) {
+    await assert.rejects(env.context.decryptOperationalEnvelopeV1({...envelope, ...mutation}, env.key), /Formato cifrado/);
+  }
+});
+
+test('the wrapped private key cannot be opened with a missing or incorrect login key', async t => {
+  const env = await environment(t), envelope = env.seal(dailyFixture());
+  const wrong = await crypto.webcrypto.subtle.importKey('raw', crypto.randomBytes(32), {name: 'AES-GCM'}, false, ['decrypt']);
+  await assert.rejects(env.context.decryptOperationalEnvelopeV1(envelope, wrong), {name: 'OperationError'});
+  await assert.rejects(env.context.decryptOperationalEnvelopeV1(envelope, undefined));
+  env.config.encryptedPrivateKey = corrupt(env.config.encryptedPrivateKey);
+  await assert.rejects(env.context.decryptOperationalEnvelopeV1(envelope, env.key), {name: 'OperationError'});
+  assert.equal(env.daily(), null);
+  assert.equal(env.tips(), null);
+});
+
+test('tipifications from a different cutoff clear stale data and preserve the operational snapshot', async t => {
+  const env = await environment(t), daily = dailyFixture();
+  env.routes.set('daily-2026-12.enc.json', env.seal(daily));
+  env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture()));
+  await env.context.loadDaily65(env.key);
+  await env.context.loadTipificationsV1(env.key);
+  assert.ok(env.tips());
+  const originalDaily = env.daily();
+  env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture('2026-12-01')));
+  await env.context.loadTipificationsV1(env.key);
+  assert.equal(env.tips(), null);
+  assert.equal(env.daily(), originalDaily);
+  assert.deepEqual(clone(env.daily()), {...daily, loadStatus: 'daily'});
+});
+
+test('missing, unauthenticated, and unavailable tipifications do not replace daily data', async t => {
+  const env = await environment(t), daily = dailyFixture();
+  env.routes.set('daily-2026-12.enc.json', env.seal(daily));
+  const goodTips = env.seal(tipificationsFixture());
+  await env.context.loadDaily65(env.key);
+  const originalDaily = env.daily();
+  for (const failure of [null, new Error('Synthetic network failure'), {...goodTips, ciphertext: corrupt(goodTips.ciphertext)}]) {
+    env.routes.set('tipificaciones-2026-12.enc.json', goodTips);
+    await env.context.loadTipificationsV1(env.key);
+    assert.ok(env.tips());
+    env.routes.set('tipificaciones-2026-12.enc.json', failure);
+    await env.context.loadTipificationsV1(env.key);
+    assert.equal(env.tips(), null);
+    assert.equal(env.daily(), originalDaily);
+  }
+});
+
+test('an unavailable or older daily file uses only the already decrypted baseline and enforces its cutoff', async t => {
+  const baseline = dailyFixture(), env = await environment(t, baseline);
+  for (const response of [null, env.seal(dailyFixture('2026-12-01'))]) {
+    env.routes.set('daily-2026-12.enc.json', response);
+    await env.context.loadDaily65(env.key);
+    assert.deepEqual(clone(env.daily()), {...baseline, loadStatus: 'baseline'});
+    assert.equal(baseline.loadStatus, undefined);
+    env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture('2026-12-01')));
+    await env.context.loadTipificationsV1(env.key);
+    assert.equal(env.tips(), null);
+  }
+});
+
+test('loaders do not invent an authenticated baseline or display tips before operational data is available', async t => {
+  const env = await environment(t, null);
+  await assert.rejects(env.context.loadDaily65(env.key));
+  assert.equal(env.daily(), null);
+  env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture()));
+  await env.context.loadTipificationsV1(env.key);
+  assert.equal(env.tips(), null);
+});
+
+test('login denies a wrong synthetic password before any report loading or plaintext document write', async () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const begin = html.indexOf("document.getElementById('login').onsubmit=");
+  const end = html.indexOf('</script>', begin);
+  assert.ok(begin >= 0 && end > begin, 'The existing login handler must remain present');
+  const loginSource = html.slice(begin, end);
+  const syntheticSalt = crypto.randomBytes(16), syntheticIv = crypto.randomBytes(12);
+  const encryptionKey = crypto.pbkdf2Sync('synthetic-correct-password', syntheticSalt, 600000, 32, 'sha256');
+  const cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, syntheticIv);
+  const payload = Buffer.concat([cipher.update('<html>synthetic private dashboard</html>'), cipher.final(), cipher.getAuthTag()]);
+  encryptionKey.fill(0);
+  const calls = [], elements = {login: {}, pw: {value: 'synthetic-wrong-password', focus() {calls.push('focus');}}, btn: {disabled: false}, msg: {textContent: ''}};
+  const context = vm.createContext({
+    crypto: crypto.webcrypto, TextEncoder, TextDecoder, bytes,
+    salt: b64(syntheticSalt), iv: b64(syntheticIv), payload: b64(payload),
+    document: {getElementById(id) {return elements[id];}, open() {calls.push('open');}, write() {calls.push('write');}, close() {calls.push('close');}},
+    async loadRevisionV2() {calls.push('revision');}, async loadDaily65() {calls.push('daily');},
+    async loadTipificationsV1() {calls.push('tipifications');}, async loadClose48() {calls.push('close-data');}
+  });
+  vm.runInContext(loginSource, context);
+  assert.deepEqual(calls, []);
+  await elements.login.onsubmit({preventDefault() {}});
+  assert.deepEqual(calls, ['focus']);
+  assert.equal(elements.pw.value, '');
+  assert.equal(elements.btn.disabled, false);
+  assert.match(elements.msg.textContent, /No se pudo abrir/);
+});
