@@ -67,7 +67,7 @@ test('JSON containing script terminators remains data after injection', () => {
   const hostile = '</ScRiPt><script>globalThis.injected=true</script><img src=x onerror=alert(1)>';
   const d = fixture(); d.agents[0][1] = hostile;
   const c = harness({daily65: d});
-  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1]}","function installFinancialUpdateV2(){}","function installOperationalQualityV2(){}"]', c);
+  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1]}","function installFinancialUpdateV2(){}","function installOperationalQualityV2(){}","function installInterfaceUpdateV1(){}"]', c);
   const patched = c.patchRevisionV2('<html><script>var currentPage="home";function show(){}</script></html>');
   assert.equal((patched.match(/<\/script/gi) || []).length, 1);
   const script = patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>'));

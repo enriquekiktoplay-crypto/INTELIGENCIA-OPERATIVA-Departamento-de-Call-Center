@@ -135,6 +135,13 @@ function installDashboardUpdateV2(snapshot, revisionData) {
   function summaryCards(rows, compact) {
     const t=combined(rows),o=t.outcomes || {},v=t.volume || {};
     const annual=selectedPeriod() === 'annual';
+    if(compact)return grid([
+      metric('Resoluciones confirmadas',fmt(o.resolvedConfirmed),'Confirmación observada en el desenlace','thorv2-confirmed'),
+      metric('Tasa de resolución confirmada',pct(o.confirmedRatePct),'Confirmadas / base de decisiones','thorv2-confirmed'),
+      metric('Transferencias',fmt(o.transferred),'Desenlaces transferidos a atención humana'),
+      metric('Conversaciones de producción',fmt(v.productionConversations),'Volumen excluyendo pruebas')
+    ])+info('Resultados de atención y volumen tienen bases distintas. Consulta el desglose para ver resoluciones sin confirmar, otras categorías y la tasa DAKSO.')+
+      '<details class="thorv2-detail thorv2-executive-detail"><summary>Todos los indicadores, tasas y metodología</summary>'+summaryCards(rows,false)+rateDetail(rows)+'</details>';
     const cards=[
       metric('Resoluciones confirmadas',fmt(o.resolvedConfirmed),'Confirmación observada en el desenlace','thorv2-confirmed'),
       metric('Resoluciones sin confirmar',fmt(o.resolvedUnconfirmed),'Clasificadas por el agente virtual; sin confirmación','thorv2-unconfirmed'),
@@ -183,10 +190,11 @@ function installDashboardUpdateV2(snapshot, revisionData) {
     };
     const hour=pairs(t.hour),cities=pairs(t.cities),motives=pairs(t.motives),transfers=pairs(t.transfers);
     const sections=[];
-    if(hour.length)sections.push(box('Conversaciones por hora',plot(hour,'Conversaciones por hora de Venezuela')+info('Acumulado del período por hora local de Venezuela; no equivale a clientes únicos.')));
-    if(cities.length)sections.push(box('Ciudades · cobertura '+pct(t.cityCoverage),plot(cities,'Registros por ciudad')+info('Ciudades identificadas por la fuente, con la cobertura indicada; no representa la cartera de clientes.')));
-    if(motives.length)sections.push(box('Motivos de soporte',dataTable(['Motivo','Registros'],motives.map(([name,value])=>[name,fmt(value)]))));
-    if(transfers.length)sections.push(box('Transferencias por destino',dataTable(['Destino','Transferencias'],transfers.map(([name,value])=>[name,fmt(value)]))));
+    const empty=()=>'<div class="thorv2-empty"><strong>N/D</strong>'+info('Sin registros disponibles para este desglose en el período. No equivale a cero.')+'</div>';
+    sections.push(box('Conversaciones por hora',hour.length?plot(hour,'Conversaciones por hora de Venezuela')+info('Acumulado del período por hora local de Venezuela; no equivale a clientes únicos.'):empty()));
+    sections.push(box('Ciudades · cobertura '+pct(t.cityCoverage),cities.length?plot(cities,'Registros por ciudad')+info('Ciudades identificadas por la fuente, con la cobertura indicada; no representa la cartera de clientes.'):empty()));
+    sections.push(box('Motivos de soporte',motives.length?dataTable(['Motivo','Registros'],motives.map(([name,value])=>[name,fmt(value)])):empty()));
+    sections.push(box('Transferencias por destino',transfers.length?dataTable(['Destino','Transferencias'],transfers.map(([name,value])=>[name,fmt(value)])):empty()));
     return sections.length?'<section id="thorv2-operational"><h3>Detalle operativo · corte '+esc(dateLabel(currentSnapshot.date))+'</h3><div class="execCharts">'+sections.join('')+'</div></section>':'';
   }
 
@@ -234,7 +242,38 @@ function installDashboardUpdateV2(snapshot, revisionData) {
 
   function executiveView() {
     const rows=chosenRows();
-    return '<section id="thorv2-executive" class="card thorv2-card" data-period="'+esc(selectedPeriod())+'"><h3>THOR · resultados verificados</h3>'+info(scopeText(rows))+(rows.length?summaryCards(rows,true)+rateDetail(rows):'')+'</section>';
+    return '<section id="thorv2-executive" class="card thorv2-card" data-period="'+esc(selectedPeriod())+'"><h3>THOR · resultados verificados</h3>'+info(scopeText(rows))+(rows.length?summaryCards(rows,true):'')+'<button type="button" class="action thorv2-open-detail" id="thorv2-open-detail">Ver detalle de THOR</button></section>';
+  }
+
+  const historyOpen=new Map();
+  function rememberHistory() {
+    const disclosure=document.getElementById('thorv2-history-disclosure');
+    if(disclosure)historyOpen.set(disclosure.dataset.scope,disclosure.open);
+  }
+  function organizeHistory() {
+    if(!['Thor y Dakso','Dirección ejecutiva'].includes(currentPage))return;
+    const host=document.getElementById('content'),history=document.getElementById('thor-history60');
+    if(!host || !history || !host.contains(history))return;
+    let disclosure=document.getElementById('thorv2-history-disclosure');
+    const scope=currentPage+'|'+selectedPeriod();
+    if(!disclosure) {
+      disclosure=document.createElement('details');
+      disclosure.id='thorv2-history-disclosure';
+      disclosure.className='card thorv2-history-disclosure';
+      disclosure.dataset.scope=scope;
+      disclosure.open=historyOpen.has(scope)?historyOpen.get(scope):!isUpdatedPeriod();
+      const summary=document.createElement('summary');
+      summary.textContent='Histórico y transición Genesys → DAKSO';
+      disclosure.append(summary);
+      const explanation=document.createElement('p');
+      explanation.className='thorv2-note';
+      explanation.textContent='Volumen histórico por fuente y detalle diario. Conserva sus fechas de cobertura y se consulta por separado de los desenlaces de atención.';
+      disclosure.append(explanation);
+      disclosure.addEventListener('toggle',()=>historyOpen.set(scope,disclosure.open));
+      host.append(disclosure);
+    }
+    // Move the existing node: its chart interactions, data, and listeners remain intact.
+    if(history.parentElement!==disclosure)disclosure.append(history);
   }
 
   function refreshExecutive() {
@@ -256,6 +295,7 @@ function installDashboardUpdateV2(snapshot, revisionData) {
     if(old && old.dataset.period===selectedPeriod() && old.dataset.revision===String(revision.generatedAt || currentSnapshot.date || ''))return;
     const container=document.createElement('div');container.innerHTML=executiveView();
     const section=container.firstElementChild;
+    section.querySelector('#thorv2-open-detail')?.addEventListener('click',()=>show('Thor y Dakso'));
     section.dataset.revision=String(revision.generatedAt || currentSnapshot.date || '');
     if(old)old.replaceWith(section);
     else {
@@ -272,20 +312,25 @@ function installDashboardUpdateV2(snapshot, revisionData) {
   };
   const previousShow=show;
   show=function(name) {
+    rememberHistory();
     const result=previousShow(name);
     refreshExecutive();
+    organizeHistory();
     return result;
   };
   let scheduled=false;
   function scheduleRefresh() {
     if(scheduled)return;
     scheduled=true;
-    setTimeout(()=>{scheduled=false;refreshExecutive();},0);
+    setTimeout(()=>{scheduled=false;refreshExecutive();organizeHistory();},0);
   }
   period.addEventListener('change',scheduleRefresh);
   const style=document.createElement('style');style.id='dashboard-update-v2-style';
   style.textContent='.thorv2-card{min-width:0}.thorv2-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:14px 0}.thorv2-metric{min-width:0;border:1px solid #72899b55;border-top:3px solid var(--teal,#237786);border-radius:10px;padding:15px;display:flex;flex-direction:column;gap:8px}.thorv2-metric>span{font-size:.84rem;line-height:1.4}.thorv2-metric strong{font-size:clamp(1.3rem,2.2vw,1.9rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.thorv2-metric small{font-size:.76rem;line-height:1.45;opacity:.8}.thorv2-confirmed{border-top-color:#12a88a}.thorv2-unconfirmed{border-top-color:#d49a35}.thorv2-none{border-top-color:#72899b}.thorv2-note{font-size:.82rem;line-height:1.6;color:var(--muted,#63748a);margin:12px 0}.thorv2-detail{border-top:1px solid #72899b44;margin-top:12px;padding-top:5px}.thorv2-detail>summary{font-size:.88rem;font-weight:600;line-height:1.5}.thorv2-table{overflow-x:auto;max-width:100%}.thorv2-table th,.thorv2-table td{font-size:.8rem;vertical-align:top}.thorv2-table caption{text-align:left;padding:10px 0;font-size:.8rem}.thorv2-bar{display:grid;grid-template-columns:minmax(125px,28%) minmax(0,1fr) minmax(60px,max-content);gap:12px;align-items:center;padding:10px 0;font-size:.84rem}.thorv2-bar strong{text-align:right;font-variant-numeric:tabular-nums}.thorv2-track{height:18px;overflow:hidden;background:#72899b25;border-radius:4px}.thorv2-track>span{display:block;height:100%;background:var(--teal,#237786);border-radius:4px}.thorv2-track>.thorv2-bar-confirmed{background:#12a88a}.thorv2-track>.thorv2-bar-unconfirmed{background:#d49a35}.thorv2-track>.thorv2-bar-none{background:#72899b}@media(max-width:600px){.thorv2-bar{grid-template-columns:minmax(0,1fr) minmax(65px,max-content);gap:8px}.thorv2-bar>span{grid-column:1/-1}.thorv2-grid{gap:9px}.thorv2-metric{padding:12px}}';
   document.head.append(style);
+  const layoutStyle=document.createElement('style');layoutStyle.id='dashboard-update-v2-layout-style';
+  layoutStyle.textContent='#thorv2-executive>.thorv2-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#thorv2-executive .thorv2-open-detail{margin-top:14px;cursor:pointer}#thorv2-executive .thorv2-executive-detail{margin-top:16px}#thorv2-history-disclosure{margin-top:20px}#thorv2-history-disclosure>summary{cursor:pointer;font-size:1rem;font-weight:650;line-height:1.5;list-style-position:inside}#thorv2-history-disclosure[open]>summary{margin-bottom:12px}.thorv2-empty{padding:18px 0;min-height:100px}.thorv2-empty>strong{font-size:1.25rem;color:var(--muted,#63748a)}#thorv2-view summary:focus-visible,#thorv2-executive summary:focus-visible,#thorv2-history-disclosure>summary:focus-visible,#thorv2-open-detail:focus-visible{outline:3px solid var(--teal,#237786);outline-offset:4px;border-radius:4px}@media(max-width:1100px){#thorv2-executive>.thorv2-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:440px){#thorv2-executive>.thorv2-grid{grid-template-columns:1fr}}';
+  document.head.append(layoutStyle);
   window.__dashboardUpdateV2={
     version:2,
     refresh:()=>show(currentPage),

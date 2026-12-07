@@ -23,7 +23,7 @@ function validateDailySnapshotV2(d) {
   return d;
 }
 async function loadRevisionV2(key) {
-  const paths=['revision-2026-12.enc.json','automation/dashboard-update-v2.js','automation/finance-update-v2.js','automation/quality-update-v2.js'];
+  const paths=['revision-2026-12.enc.json','automation/dashboard-update-v2.js','automation/finance-update-v2.js','automation/quality-update-v2.js','automation/interface-update-v1.js'];
   const responses=await Promise.all(paths.map(path=>fetch(new URL(path,location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)})));
   if(responses.some(r=>!r.ok)){const e=Error('No se pudo cargar la actualización verificada. Recarga la página e inténtalo de nuevo.');e.code='REVISION_LOAD';throw e;}
   const e=await responses[0].json();
@@ -41,6 +41,6 @@ function patchRevisionV2(html) {
   const close=String.fromCharCode(60)+'/script>',at=html.lastIndexOf(close);
   if(at<0)throw Error('Estructura de dashboard inválida');
   const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
-  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');show(currentPage);\n';
+  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installInterfaceUpdateV1('+json(daily65)+');show(currentPage);\n';
   return html.slice(0,at)+code+html.slice(at);
 }
