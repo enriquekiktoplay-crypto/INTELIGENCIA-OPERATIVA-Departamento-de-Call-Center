@@ -40,6 +40,16 @@ function thorReport(from, to, eligible, tagged, rows) {
     distribution: {status: 'ok', dim: 'support_item', conversations: rows.reduce((n, r) => n + r.count, 0),
       transferred: rows.reduce((n, r) => n + r.transferred, 0), top: rows}};
 }
+function nativeThorReport(report, keepLegacy = false) {
+  const native = copy(report);
+  native.availableOutputs = [
+    {key: 'synthetic_other_output', conversations: 1, coveragePct: 1, distinctValues: 1},
+    copy(native.coverage),
+    {key: 'support_item_origen', conversations: 1, coveragePct: 1, distinctValues: 1}
+  ];
+  if (!keepLegacy) delete native.coverage;
+  return native;
+}
 function fixture() {
   const g = {schemaVersion: 1, source: 'Genesys Cloud', cutoff: CUT,
     catalogue: {fuente: 'Genesys Cloud', datos: ['a', 'b'].map(id => ({tipificacion_id: id, tipificacion: 'Synthetic ' + id}))},
@@ -159,6 +169,90 @@ test('preserves independent partial periods, missing metrics, and different Thor
   assert.equal(s.thor.mtd.totals.transferred, 3);
   assert.equal(s.thor.channelAvailable, false);
   assert.equal(s.thor.mtd.coverage.status, 'partial');
+});
+
+test('native Dakso availableOutputs normalize November and December without changing source values', () => {
+  for (const [make, run] of [[fixture, normalize], [novemberFixture, normalizeNovember]]) {
+    const f = make(), legacy = run(f);
+    f.t.mtd = nativeThorReport(f.t.mtd);
+    f.t.daily = f.t.daily.map(report => nativeThorReport(report));
+    const before = copy(f);
+    const native = run(f);
+    assert.deepEqual(native, legacy);
+    assert.deepEqual(f, before, 'normalization must not add coverage or rewrite native responses');
+    assert.equal(validateTipificationsV1(native), native);
+  }
+});
+
+test('matching native and legacy Thor metadata remain compatible and preserve an explicit unknown percentage', () => {
+  const f = fixture(), legacy = normalize(f);
+  f.t.mtd = nativeThorReport(f.t.mtd, true);
+  f.t.daily = f.t.daily.map(report => nativeThorReport(report, true));
+  assert.deepEqual(normalize(f), legacy);
+  f.t.mtd.coverage.coveragePct = null;
+  f.t.mtd.availableOutputs[1].coveragePct = null;
+  const result = normalize(f);
+  assert.equal(result.thor.mtd.totals.coveragePct, null);
+  assert.equal(result.thor.mtd.totals.taggedConversations, 6);
+  assert.equal(result.thor.mtd.totals.count, 7);
+  assert.equal(result.thor.mtd.coverage.status, 'partial');
+});
+
+test('native Thor metadata must identify exactly one support_item and contain the required metrics', () => {
+  for (const mutate of [
+    report => { delete report.availableOutputs; },
+    report => { report.availableOutputs = null; },
+    report => { report.availableOutputs = {}; },
+    report => { report.availableOutputs.push(copy(report.availableOutputs[1])); },
+    report => { report.availableOutputs.splice(1, 1); },
+    report => { report.availableOutputs[1].key = 'Support_Item'; },
+    report => { delete report.availableOutputs[1].conversations; },
+    report => { report.availableOutputs[1].conversations = null; },
+    report => { delete report.availableOutputs[1].coveragePct; },
+    report => { delete report.availableOutputs[1].distinctValues; },
+    report => { report.availableOutputs[1].distinctValues = '2'; },
+    report => { report.availableOutputs.push(null); }
+  ]) {
+    for (const daily of [false, true]) {
+      const f = fixture(), report = nativeThorReport(daily ? f.t.daily[0] : f.t.mtd);
+      mutate(report);
+      if (daily) f.t.daily[0] = report; else f.t.mtd = report;
+      assert.throws(() => normalize(f), /Thor|support_item/);
+    }
+  }
+});
+
+test('native and legacy Thor coverage cannot conceal conflicting or incomplete metadata', () => {
+  for (const mutate of [
+    report => { report.coverage.key = 'synthetic_other_output'; },
+    report => { report.coverage.conversations++; },
+    report => { report.coverage.coveragePct++; },
+    report => { report.coverage.distinctValues++; },
+    report => { delete report.coverage.coveragePct; },
+    report => { report.availableOutputs[1].highCardinality = true; report.coverage.highCardinality = false; },
+    report => { report.availableOutputs.splice(1, 1); },
+    report => { report.availableOutputs.push(copy(report.availableOutputs[1])); },
+    report => { report.availableOutputs = null; },
+    report => { report.coverage = null; }
+  ]) {
+    const f = fixture(); f.t.mtd = nativeThorReport(f.t.mtd, true); mutate(f.t.mtd);
+    assert.throws(() => normalize(f), /contradictorios|support_item|Thor/);
+  }
+});
+
+test('empty Thor distributions require explicit coverage and never infer missing output as zero', () => {
+  const f = fixture();
+  f.t.mtd = nativeThorReport(thorReport('2026-12-01', CUT, 4, 0, []));
+  f.t.daily = [nativeThorReport(thorReport('2026-12-01', '2026-12-01', 2, 0, [])), nativeThorReport(thorReport(CUT, CUT, 2, 0, []))];
+  const result = normalize(f);
+  assert.deepEqual(result.thor.mtd.totals, {count: 0, transferred: 0, taggedConversations: 0, eligibleConversations: 4, coveragePct: 0});
+  assert.equal(result.thor.mtd.coverage.status, 'partial');
+  assert.equal(result.thor.reconciliation.reconciled, true);
+  const missing = copy(f);
+  missing.t.mtd.availableOutputs.splice(1, 1);
+  assert.throws(() => normalize(missing), /support_item ausente.*no equivale a cero/);
+  missing.t.mtd.coverage = copy(f.t.mtd.availableOutputs[1]);
+  assert.throws(() => normalize(missing), /support_item ausente.*no equivale a cero/);
 });
 
 test('preserves nonreconciled observed series without changing either source', () => {

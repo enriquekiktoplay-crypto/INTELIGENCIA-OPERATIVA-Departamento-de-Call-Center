@@ -192,11 +192,34 @@
     checkGenesysReport(out, expected, map);
     return out;
   }
+  function sourceThorCoverage(r) {
+    // Native Dakso reports expose coverage in availableOutputs. Legacy bundles
+    // copied the support_item entry to coverage; neither shape may imply zeros.
+    const legacy = own(r, 'coverage') ? object(r.coverage, 'cobertura fuente Thor inválida') : null;
+    let native = null;
+    if (own(r, 'availableOutputs')) {
+      const matches = array(r.availableOutputs, 'availableOutputs Thor requerido').filter(output =>
+        object(output, 'entrada availableOutputs Thor inválida').key === 'support_item');
+      check(matches.length > 0, 'cobertura support_item ausente en availableOutputs; no equivale a cero');
+      check(matches.length === 1, 'cobertura support_item duplicada en availableOutputs');
+      native = matches[0];
+    }
+    check(native || legacy, 'cobertura fuente Thor requerida');
+    if (native && legacy) {
+      for (const field of ['key', 'conversations', 'coveragePct', 'distinctValues']) {
+        check(native[field] === legacy[field], 'metadatos de cobertura Thor contradictorios: ' + field);
+      }
+      if (own(native, 'highCardinality') && own(legacy, 'highCardinality')) {
+        check(native.highCardinality === legacy.highCardinality, 'metadatos de cobertura Thor contradictorios: highCardinality');
+      }
+    }
+    return native || legacy;
+  }
   function sourceThorReport(raw, expected, limitations) {
     const r = object(raw, 'respuesta Thor requerida'); checkPeriod(r.period, expected);
     check(r.flowId === null, 'Thor debe consultar la organización completa, sin filtro de flujo');
     const d = object(r.distribution, 'distribución Thor requerida');
-    const c = object(r.coverage, 'cobertura fuente Thor requerida');
+    const c = sourceThorCoverage(r);
     check(d.status === 'ok' && d.dim === 'support_item' && c.key === 'support_item', 'distribución Thor fallida o incompleta');
     const rows = array(d.top, 'distribución Thor requerida').map(row => ({id: row.value, name: row.value, count: row.count, transferred: row.transferred}));
     check(c.distinctValues === rows.length, 'distribución Thor truncada');
