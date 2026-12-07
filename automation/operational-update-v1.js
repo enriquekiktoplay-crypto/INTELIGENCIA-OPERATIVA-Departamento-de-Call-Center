@@ -74,6 +74,8 @@ function validateDakso(a,date){
   if(section.status==="partial"&&typeof section.reason!=="string")throw Error("DAKSO partial section requires a reason: "+name);
   status[name]={status:section.status,reason:section.reason??null};
  }
+ const quality=a.data.sections?.quality;
+ if(typeof quality?.status==="string")status.quality={status:quality.status,reason:quality.reason??null};
  return {period:{...p},sections:status};
 }
 function adaptGenesys(input,j,evidence){
@@ -107,6 +109,9 @@ function normalize(date,raw,whatsappDaily,evidence={}){
  raw.slice(0,8).forEach((r,j)=>validateInterval(parse(r),date,...specs[j]));
  const z=raw.map((r,j)=>j<8?adaptGenesys(r,j,evidence):parse(r)),day=Number(date.slice(8)),label=["Voz","Mensajería","Correo"];
  const daksoSource=validateDakso(z[8],date);
+ const queriedAt=evidence.queriedAt??null;
+ if(queriedAt!==null&&(typeof queriedAt!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(queriedAt)||!Number.isFinite(Date.parse(queriedAt))))throw Error("Invalid extraction timestamp; use ISO 8601 with timezone");
+ daksoSource.queriedAt=queriedAt;
  const n=x=>Number.isFinite(x)?x:null,m=(x,k,p="count")=>n(x?.metricas?.[k]?.[p]);
  const queueRows=(a,channel)=>{if(!Array.isArray(a?.colas))throw Error("Missing queues "+channel);return a.colas.map(r=>[channel,r.nombre,m(r,"nOffered"),m(r,"tAnswered"),m(r,"tAbandon"),m(r,"tWait"),m(r,"tWait","sum"),m(r,"tHandle"),m(r,"tHandle","sum"),m(r,"oServiceLevel","numerator"),m(r,"oServiceLevel","denominator"),m(r,"nTransferred"),m(r,"tAnswered","sum"),m(r,"tAnswered")])};
  const q=z.slice(0,3).flatMap((a,j)=>queueRows(a,label[j]));
@@ -134,6 +139,8 @@ function normalize(date,raw,whatsappDaily,evidence={}){
  const pair=(a,k)=>Array.isArray(a)?a.map(r=>[r[k],r.count]):[];
  const thor={total:v.conversations,resolved:o.resolvedByVirtualAgent,transferred:o.transferred,abandoned:o.abandoned,failed:o.failedByVirtualAgent??o.failed??null,resolvedConfirmed:o.resolvedConfirmed??null,resolvedUnconfirmed:o.resolvedUnconfirmed??null,noNeed:o.noNeed??null,outcomesTotal:o.outcomesTotal??null,methodSince:o.methodSince??null,methodNote:o.methodNote??null,rate:o.autoResolutionPct,messages:v.messages,credit:c.totalCredits,recontacts:cust.recontactAfterVirtualAgent,preview:v.previewConversations,hour:v.byHour.map(r=>[String(r.hour).padStart(2,"0")+":00",r.count]),cities:pair(dim?.city?.top,"value"),cityCoverage:n(dim?.city?.coveragePct),motives:pair(dim?.support_item?.top,"value"),transfers:pair(o.transfersByDestination,"destination"),days:v.byDay.map(r=>r.count),complete:day===31};
  thor.source=daksoSource;
+ thor.period={...daksoSource.period};
+ thor.coverage={volumeStatus:daksoSource.sections.volume.status,outcomesStatus:daksoSource.sections.outcomes.status,reason:[...new Set(Object.values(daksoSource.sections).map(s=>s.reason).filter(r=>typeof r==="string"&&r.trim()))].join(" "),qualityStatus:daksoSource.sections.quality?.status??null};
  if(v.byDay.length!==day||v.byDay.some((r,i)=>r.date!=="2026-12-"+String(i+1).padStart(2,"0")||!Number.isFinite(r.count))||thor.days.reduce((a,b)=>a+b,0)!==thor.total)throw Error("Dakso month/day reconciliation failed");
  if(!Array.isArray(whatsappDaily)||whatsappDaily.length!==day||whatsappDaily.some(x=>!Number.isFinite(x)||x<0))throw Error("Missing or invalid WhatsApp daily observations");
  const whatsappTotal=v.byChannel.find(x=>x.channel==="whatsapp_genesys")?.count;
@@ -142,7 +149,7 @@ function normalize(date,raw,whatsappDaily,evidence={}){
  const whatsapp={total:whatsappTotal,observedDaily:whatsappDaily.slice(),observedSum:whatsappSum,reconciled:whatsappExact,dailyStatus:whatsappExact?"reconciled":"not-reconciled",difference:whatsappSum-whatsappTotal,note:whatsappExact?"Serie diaria conciliada con el agregado mensual de la misma fecha.":"La suma de consultas diarias difiere del agregado mensual DAKSO. Se conserva el agregado mensual y no se utiliza la serie diaria para sumar, comparar ni imputar días."};
  if(!whatsappExact)whatsappDaily=null;
  const agentDetail=z.slice(3,7).flatMap((a,j)=>a.agentes.map(r=>({id:r.id,channel:j<2?"Voz":label[j-1],direction:j===1?"outbound":"inbound",answered:m(r,"tAnswered"),outbound:m(r,"nOutbound"),handled:m(r,"tHandle"),handleMs:m(r,"tHandle","sum"),answerWaitMs:m(r,"tAnswered","sum"),transfers:m(r,"nTransferred")})));
- return {date,q,agents,agentDetail,state,thor,whatsappDaily,whatsapp,coverage:{queues:"month-to-date",agent:"month-to-date; inbound ACD answered and outbound nOutbound are separate metrics",states:"independent roster IDs verified; general and routing are separate dimensions; custom presence omitted",thor:"month-to-date; total conversations reconciled against same-report byDay; WhatsApp daily reconciliation separately reported",chat,finance:"unchanged"}}
+ return {date,queriedAt,q,agents,agentDetail,state,thor,whatsappDaily,whatsapp,coverage:{queues:"month-to-date",agent:"month-to-date; inbound ACD answered and outbound nOutbound are separate metrics",states:"independent roster IDs verified; general and routing are separate dimensions; custom presence omitted",thor:"month-to-date; total conversations reconciled against same-report byDay; WhatsApp daily reconciliation separately reported",chat,finance:"unchanged"}}
 }
 function seal(data,session,publicKey){
  selfTest();

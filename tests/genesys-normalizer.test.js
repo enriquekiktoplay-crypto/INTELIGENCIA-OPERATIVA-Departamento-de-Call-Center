@@ -60,6 +60,28 @@ test('DAKSO dates, timezone and consumed-section availability are verified',()=>
  const f=fixture();f.raw[8].data.sections.outcomes.status='unavailable';assert.throws(()=>run(f),/required section unavailable/i);
 });
 test('DAKSO partial coverage reason survives normalization',()=>{const f=fixture();f.raw[8].data.sections.volume.status='partial';f.raw[8].data.sections.volume.reason='Period boundary effect';const d=run(f);assert.equal(d.thor.source.sections.volume.status,'partial');assert.equal(d.thor.source.sections.volume.reason,'Period boundary effect');});
+test('current-cutoff coverage and extraction time remain distinct from the DAKSO data cutoff',()=>{
+ const f=fixture(),cutoff='2026-12-06',queriedAt='2026-12-07T10:14:00-04:00';
+ for(const r of [...f.raw.slice(0,8),f.evidence.chatQueues,f.evidence.chatAgents])r.fin_exclusivo='2026-12-07T00:00:00-04:00';
+ const source=f.raw[8].data,volume=source.sections.volume;
+ source.period={from:'2026-12-01',to:cutoff,tz:'America/Caracas',days:6,dataAsOf:null};
+ volume.status='partial';volume.reason='Cross-period conversations';
+ volume.data.byDay=[1,2,3,4,5,6].map((count,i)=>({date:'2026-12-0'+(i+1),count}));
+ volume.data.conversations=21;volume.data.byHour[0].count=21;volume.data.byChannel[0].count=21;
+ source.sections.outcomes.status='partial';source.sections.outcomes.reason='Outcome coverage is partial';
+ source.sections.quality={status:'unavailable',reason:'No quality evaluations available'};
+ f.evidence.queriedAt=queriedAt;f.daily=[1,2,3,4,5,6];
+ const d=helper.normalize(cutoff,f.raw,f.daily,f.evidence);
+ assert.equal(d.date,cutoff);assert.equal(d.queriedAt,queriedAt);assert.equal(d.thor.source.queriedAt,queriedAt);
+ assert.deepEqual(d.thor.period,source.period);assert.deepEqual(d.thor.source.period,source.period);assert.equal(d.thor.period.dataAsOf,null);
+ assert.deepEqual(d.thor.coverage,{volumeStatus:'partial',outcomesStatus:'partial',reason:'Cross-period conversations Outcome coverage is partial No quality evaluations available',qualityStatus:'unavailable'});
+ assert.equal(d.thor.total,21);assert.equal(d.thor.resolved,3);assert.equal(d.thor.rate,50);
+ const noTimestamp=fixture(),plain=run(noTimestamp);assert.equal(plain.queriedAt,null);assert.equal(plain.thor.source.queriedAt,null);assert.equal(plain.thor.period.to,date);assert.equal(plain.thor.coverage.qualityStatus,null);
+});
+test('extraction metadata requires a timestamp with timezone and cannot replace a mismatched report interval',()=>{
+ for(const value of ['2026-12-07','2026-12-07T10:14:00','not-a-date','2026-13-07T10:14:00Z',123]){const f=fixture();f.evidence.queriedAt=value;assert.throws(()=>run(f),/extraction timestamp/i);}
+ const f=fixture();f.evidence.queriedAt='2026-12-07T14:14:00.000Z';f.raw[8].data.period.to='2026-12-06';assert.throws(()=>run(f),/DAKSO interval/i);
+});
 test('MTD daily total reconciliation remains strict',()=>{const f=fixture();f.raw[8].data.sections.volume.data.byDay[2].count=4;assert.throws(()=>run(f),/month\/day reconciliation/i);});
 test('WhatsApp mismatch is visible and never rewritten to force balance',()=>{const f=fixture();f.daily=[1,2,4];const d=run(f);assert.equal(d.whatsappDaily,null);assert.deepEqual(d.whatsapp.observedDaily,[1,2,4]);assert.equal(d.whatsapp.total,6);assert.equal(d.whatsapp.difference,1);assert.equal(d.whatsapp.reconciled,false);assert.equal(d.whatsapp.dailyStatus,'not-reconciled');});
 test('matching WhatsApp daily series is usable',()=>{const d=run(fixture());assert.deepEqual(d.whatsappDaily,[1,2,3]);assert.equal(d.whatsapp.reconciled,true);});
