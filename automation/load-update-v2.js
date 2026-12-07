@@ -42,6 +42,10 @@ function patchRevisionV2(html) {
   if(at<0)throw Error('Estructura de dashboard inválida');
   const json=value=>JSON.stringify(value).replace(/</g,'\\u003c');
   if(tipificationsV1)validateTipificationsV1(tipificationsV1,daily65.date);
-  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+');installInterfaceUpdateV1('+json(daily65)+');show(currentPage);\n';
+  for(const [month,data] of Object.entries(tipificationsHistoryV1)){
+    if(month!=='2026-11')throw Error('Mes histórico de tipificaciones no configurado');
+    validateTipificationsV1(data,'2026-11-30');
+  }
+  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+','+json(tipificationsHistoryV1)+');installInterfaceUpdateV1('+json(daily65)+');show(currentPage);\n';
   return html.slice(0,at)+code+html.slice(at);
 }

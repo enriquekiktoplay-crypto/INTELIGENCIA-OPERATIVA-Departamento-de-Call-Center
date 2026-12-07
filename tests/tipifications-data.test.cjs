@@ -59,6 +59,87 @@ function fixture() {
 }
 function normalize(f = fixture()) { return normalizeTipificationsV1(CUT, f.g, f.t, CAPTURE); }
 
+function novemberFixture() {
+  const f = fixture(), cutoff = '2026-11-30';
+  const days = Array.from({length: 30}, (_, i) => '2026-11-' + String(i + 1).padStart(2, '0'));
+  const unresolved = n => ({...row('synthetic-unknown-code', n),
+    tipificacion: 'synthetic-unknown-code', tipo_codigo: 'no_resuelto', nombre_resuelto: false});
+  const report = (from, to, n) => {
+    const value = genesysReport(from, to, [row('a', n * 2), unresolved(n)]);
+    value.estado = 'parcial';
+    value.advertencias = ['Synthetic code name is unavailable; its ID is preserved.'];
+    value.resumen.codigos_sin_nombre = 1;
+    return value;
+  };
+  f.g.cutoff = cutoff;
+  f.g.monthToDate = report(days[0], cutoff, days.length);
+  f.g.daily = days.map(day => ({date: day, report: report(day, day, 1)}));
+  f.g.chat = genesysReport(days[0], cutoff, [], 'chat');
+  f.t.period = p(days[0], cutoff);
+  f.t.mtd = thorReport(days[0], cutoff, days.length * 4, days.length * 2,
+    [{value: 'synthetic_november', count: days.length * 2, transferred: days.length}]);
+  f.t.daily = days.map(day => thorReport(day, day, 4, 2,
+    [{value: 'synthetic_november', count: 2, transferred: 1}]));
+  return f;
+}
+const normalizeNovember = f => normalizeTipificationsV1('2026-11-30', f.g, f.t, CAPTURE);
+
+test('normalizes all thirty November days and preserves unresolved IDs without changing December scope', () => {
+  const s = normalizeNovember(novemberFixture());
+  assert.equal(validateTipificationsV1(s, '2026-11-30'), s);
+  assert.deepEqual(s.period, p('2026-11-01', '2026-11-30'));
+  assert.equal(s.genesys.daily.length, 30);
+  assert.equal(s.thor.daily.length, 30);
+  assert.equal(s.genesys.daily[0].date, '2026-11-01');
+  assert.equal(s.genesys.daily.at(-1).date, '2026-11-30');
+  const unresolved = s.genesys.mtd.rows.find(r => r.kind === 'no_resuelto');
+  assert.equal(unresolved.name, unresolved.id);
+  assert.equal(unresolved.id, 'synthetic-unknown-code');
+  assert.equal(unresolved.count, 30);
+  assert.equal(s.genesys.catalog.some(r => r.id === unresolved.id), false);
+  assert.equal(s.genesys.mtd.coverage.status, 'partial');
+  assert.match(s.genesys.mtd.coverage.notes.join(' '), /identificador original/);
+  assert.ok(s.genesys.daily.every(d => d.coverage.status === 'partial'));
+  assert.deepEqual(s.genesys.reconciliation, {observedMtd: 90, observedDaily: 90, difference: 0, reconciled: true});
+  const december = normalize();
+  assert.equal(december.date, CUT);
+  assert.deepEqual(december.period, p('2026-12-01', CUT));
+  assert.equal(december.genesys.daily.length, 2);
+  assert.equal(december.genesys.mtd.totals.count, null);
+});
+
+test('unresolved source codes cannot acquire invented names, catalog entries, or complete coverage', () => {
+  for (const mutate of [
+    f => { f.g.monthToDate.datos[1].tipificacion = 'Invented synthetic name'; },
+    f => { f.g.monthToDate.datos[1].nombre_resuelto = true; },
+    f => {
+      f.g.catalogue.datos.push({tipificacion_id: 'synthetic-unknown-code', tipificacion: 'synthetic-unknown-code'});
+      for (const report of [f.g.monthToDate, f.g.chat, ...f.g.daily.map(d => d.report)]) report.catalogo.total++;
+    }
+  ]) { const f = novemberFixture(); mutate(f); assert.throws(() => normalizeNovember(f), /sin nombre|catálogo/); }
+  for (const mutate of [
+    s => { s.genesys.mtd.rows[1].name = 'Invented synthetic name'; },
+    s => { s.genesys.catalog.push({id: 'synthetic-unknown-code', name: 'synthetic-unknown-code'}); },
+    s => { s.genesys.mtd.coverage.status = 'ok'; },
+    s => { s.genesys.daily[0].coverage.status = 'ok'; }
+  ]) { const s = normalizeNovember(novemberFixture()); mutate(s); assert.throws(() => validateTipificationsV1(s)); }
+});
+
+test('November requires valid local dates and complete daily coverage; other months remain rejected', () => {
+  for (const mutate of [
+    f => { f.g.daily.pop(); },
+    f => { f.t.daily.pop(); },
+    f => { f.g.daily[29] = copy(f.g.daily[28]); },
+    f => { f.g.monthToDate.fin_exclusivo = '2026-12-01T00:00:00Z'; }
+  ]) { const f = novemberFixture(); mutate(f); assert.throws(() => normalizeNovember(f)); }
+  const f = novemberFixture();
+  for (const cutoff of ['2026-11-31', '2026-10-30', '2027-01-30']) {
+    assert.throws(() => normalizeTipificationsV1(cutoff, f.g, f.t, CAPTURE));
+    const s = normalizeNovember(f); s.date = cutoff;
+    assert.throws(() => validateTipificationsV1(s));
+  }
+});
+
 test('preserves independent partial periods, missing metrics, and different Thor count units', () => {
   const s = normalize();
   assert.equal(validateTipificationsV1(s, CUT), s);
@@ -126,7 +207,7 @@ test('requires every exact local day, correct end-exclusive interval, and matchi
   ]) { const f = fixture(); mutate(f); assert.throws(() => normalize(f)); }
   const f = fixture();
   assert.throws(() => normalizeTipificationsV1('2026-12-32', f.g, f.t, CAPTURE));
-  assert.throws(() => normalizeTipificationsV1('2027-01-02', f.g, f.t, CAPTURE), /mes no compatible/);
+  assert.throws(() => normalizeTipificationsV1('2027-01-02', f.g, f.t, CAPTURE), /mes.*no compatible/);
   assert.throws(() => normalizeTipificationsV1(CUT, f.g, f.t, '2026-12-03T12:00:00'));
 });
 

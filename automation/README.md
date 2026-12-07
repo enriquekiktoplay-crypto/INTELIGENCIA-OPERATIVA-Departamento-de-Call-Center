@@ -1,8 +1,8 @@
 # Actualización operativa del dashboard
 
-Este flujo actualiza el corte operativo de **diciembre de 2026** y conserva las fuentes históricas. El normalizador rechaza otros meses para impedir que una ejecución de enero sobrescriba diciembre. Antes del cambio de mes hay que implementar y validar el nuevo período.
+Este flujo actualiza el corte operativo de **diciembre de 2026** y conserva las fuentes históricas. El normalizador operativo rechaza otros meses para impedir que una ejecución de enero sobrescriba diciembre. Las tipificaciones admiten noviembre y diciembre de 2026 como archivos separados. Antes del cambio de mes hay que implementar y validar el nuevo período.
 
-Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publican las envolturas cifradas. Desde la integración de tipificaciones, la ejecución ordinaria actualiza de forma atómica `daily-2026-12.enc.json` y `tipificaciones-2026-12.enc.json` con el mismo corte. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
+Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publican las envolturas cifradas. La ejecución ordinaria actualiza de forma atómica `daily-2026-12.enc.json` y `tipificaciones-2026-12.enc.json` con el mismo corte, y preserva `tipificaciones-2026-11.enc.json`, el histórico del 1 al 30 de noviembre. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
 
 La actualización diaria validada y su publicación están autorizadas por el usuario. La tarea existente debe recuperar el código del `main` vigente y usar los conectores disponibles; no depende de que sobrevivan archivos temporales ni de una sesión abierta del dashboard. La comprobación visual con login complementa las validaciones de datos, cifrado y despliegue cuando ese acceso está disponible. No se necesita pedir de nuevo la contraseña ni la aprobación rutinaria de publicación. Esta autorización no elimina los controles de acceso de la plataforma: un bloqueo real debe informarse con su motivo exacto y sin desactivar por iniciativa propia los siguientes intentos programados.
 
@@ -197,11 +197,13 @@ validateTipificationsV1(tips, snapshotOperativo.date);
 
 El normalizador sólo conserva los agregados necesarios: identificadores y nombres de categorías y colas, canal Genesys, conteos, sumas de duración, distribución y metadatos de cobertura. No incorpora conversaciones individuales, teléfonos, contratos, referencias de pago ni transcripciones. Los datos se publican únicamente cifrados. El catálogo de Genesys también permanece dentro del archivo cifrado.
 
-El payload tiene `kind: "tipifications"`, `schemaVersion: 1`, `date`, `period`, `timezone`, `queriedAt` y dos fuentes independientes, `genesys` y `thor`. Cada fuente contiene `mtd`, `daily` y `reconciliation`. El validador comprueba el corte, el intervalo, todos los días sin duplicados, los catálogos, filas, totales, unidades, nulos y la consulta explícita de chat. El mes admitido actualmente es diciembre de 2026, igual que el normalizador operativo.
+El payload tiene `kind: "tipifications"`, `schemaVersion: 1`, `date`, `period`, `timezone`, `queriedAt` y dos fuentes independientes, `genesys` y `thor`. Cada fuente contiene `mtd`, `daily` y `reconciliation`. El validador comprueba el corte, el intervalo, todos los días sin duplicados, los catálogos, filas, totales, unidades, nulos y la consulta explícita de chat. El normalizador de tipificaciones admite noviembre y diciembre de 2026; el normalizador operativo mantiene su alcance de diciembre. No trasladar un payload de un mes al archivo del otro.
 
 ### Definiciones y tratamiento de ausencias
 
 Genesys cuenta **tramos con ACW** mediante `tAcw.count`, que no equivale a clientes o conversaciones únicas. `count` es el total estricto y queda `null` cuando falta un conteo; `observedCount` conserva la suma de los conteos conocidos, con esa etiqueta. Una fila sin código se conserva como `kind: "sin_codigo"` e ID estable `__sin_codigo__` a partir del ID `null` original. No calcular esa categoría por diferencia. El TMO se obtiene de `handleSeconds / handled` (`tHandle.sum_s / tHandle.count`), con su propio denominador. No promediar porcentajes ni TMO de filas, y no dividir duraciones de manejo entre cierres ACW.
+
+Un código histórico puede no tener un nombre en el catálogo accesible actual. Si Genesys lo devuelve como `tipo_codigo: "no_resuelto"`, con `nombre_resuelto: false` y su ID como nombre, el normalizador conserva ese identificador y sus métricas, y añade la nota de cobertura. No inventar una denominación ni incluirlo como entrada validada del catálogo. Sí cuenta como código observado; es distinto de `sin_codigo`.
 
 Thor conserva por separado el **conteo de distribución**, sus transferidos, las **conversaciones con variable según cobertura** y las **conversaciones elegibles**. La cobertura usa estos dos últimos valores. Si la distribución y la cobertura difieren, conservar ambos y mostrar la discrepancia sin atribuir una causa no documentada. La distribución completa puede cubrir sólo una parte de las conversaciones elegibles; su porcentaje por categoría usa el total de distribución, no el volumen operativo ni un supuesto total de clientes. Los nombres originales se conservan.
 
@@ -215,9 +217,19 @@ Usar el mismo sellador nativo y la misma clave pública receptora del dashboard.
 node automation/seal-snapshot.cjs ../private-data/tipifications.snapshot.json ../private-data/tipificaciones.next.enc.json index.html
 ```
 
-No modificar claves ni pedir la contraseña para publicar. `automation/secure-loaders-v1.js` abre ambas envolturas sólo después de la autenticación habitual. El cliente valida que el corte de tipificaciones coincide con el operativo; un error de carga, manipulación o fecha distinta deja esa sección sin datos e identifica la ausencia, sin mostrar cifras antiguas como actuales. El respaldo operativo y los controles administrativos existentes se conservan.
+No modificar claves ni pedir la contraseña para publicar. `automation/secure-loaders-v1.js` abre las envolturas sólo después de la autenticación habitual. El cliente valida que el corte de tipificaciones de diciembre coincide con el operativo; un error de carga, manipulación o fecha distinta deja ese mes sin datos e identifica la ausencia. Noviembre se carga de forma independiente y exige el corte exacto del 30/11/2026, del primer día al último, con sus 30 días. Un fallo de un archivo no sustituye sus datos por los del otro mes. El respaldo operativo y los controles administrativos existentes se conservan.
 
-La vista **Tipificaciones** separa fuentes, rango de fechas, ranking, tabla y tendencia diaria. Genesys permite filtros de canal y cola. Thor presenta su alcance organizacional sin un canal inferido. El período completo usa las filas MTD; un subrango usa sus observaciones diarias. Los meses sin fuente incorporada se identifican como no disponibles.
+La vista **Tipificaciones** separa fuentes, rango de fechas, ranking, tabla y tendencia diaria. Genesys permite filtros de canal y cola. Thor presenta su alcance organizacional sin un canal inferido. El período completo usa las filas MTD; un subrango usa sus observaciones diarias. El selector global **Noviembre** carga el histórico completo; **Diciembre** carga el corte diario. En **Acumulado disponible**, un selector propio permite consultar uno de los meses disponibles sin sumar sus bases. Los filtros se conservan por mes y fuente. Los meses sin fuente incorporada se identifican como no disponibles.
+
+### Histórico de noviembre
+
+La carga histórica autorizada por el usuario usa Genesys desde `2026-11-01T00:00:00-04:00` hasta `2026-12-01T00:00:00-04:00`, fin exclusivo, y Thor del `2026-11-01` al `2026-11-30`, inclusivo. Ambos requieren las 30 consultas diarias, catálogos y comprobaciones descritas antes. Normalizar con `cutoff = "2026-11-30"`, validar ese corte y cifrar con el mismo sellador:
+
+```bash
+node automation/seal-snapshot.cjs ../private-data/tipifications-november.snapshot.json ../private-data/tipificaciones-2026-11.enc.json index.html
+```
+
+Publicar el archivo histórico exclusivamente cifrado. Conservar cualquier discrepancia entre el MTD y los diarios, incluso de una sola unidad, sin modificar una categoría o un día para hacerlos coincidir. Esta carga no reemplaza diciembre ni requiere volver a consultar presencia o métricas operativas ajenas a las tipificaciones. Las siguientes ejecuciones diarias preservan noviembre; sólo se modifica ese archivo si se solicita actualizar el histórico o hay una corrección autorizada y validada.
 
 Después de modificar los módulos públicos de validación o carga, sincronizar las copias integradas del HTML y comprobar que sólo cambió código público:
 

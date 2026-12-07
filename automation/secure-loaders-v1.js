@@ -1,5 +1,5 @@
 /* Authenticated loaders. The recipient private key remains encrypted by the existing login key. */
-let daily65=null,tipificationsV1=null;
+let daily65=null,tipificationsV1=null,tipificationsHistoryV1={};
 async function decryptOperationalEnvelopeV1(envelope,key){
   const e=envelope;
   if(e.version!==1||e.publicKey!==dailyConfig65.publicKey||!e.ciphertext||!e.ephemeral||bytes(e.iv).length!==12||bytes(e.salt).length!==16)throw Error('Formato cifrado inválido');
@@ -31,13 +31,23 @@ async function loadDaily65(key){
   }
 }
 async function loadTipificationsV1(key){
-  tipificationsV1=null;
-  try{
+  tipificationsV1=null;tipificationsHistoryV1={};
+  const current=async()=>{try{
     const res=await fetch(new URL('tipificaciones-2026-12.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!res.ok)throw Error('Tipificaciones no disponibles');
     const d=await decryptOperationalEnvelopeV1(await res.json(),key);
     validateTipificationsV1(d,daily65?.date);
     if(!daily65||d.date!==daily65.date)throw Error('El corte de tipificaciones no coincide con el operativo');
     tipificationsV1=d;
-  }catch(e){console.warn('Tipificaciones no disponibles para el corte operativo; no se muestran cifras de otro período.',e.name);}
+  }catch(e){console.warn('Tipificaciones no disponibles para el corte operativo; no se muestran cifras de otro período.',e.name);}};
+  const historical=async()=>{try{
+    if(!daily65)throw Error('Corte operativo autenticado no disponible');
+    const res=await fetch(new URL('tipificaciones-2026-11.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!res.ok)throw Error('Histórico de tipificaciones no disponible');
+    const d=await decryptOperationalEnvelopeV1(await res.json(),key);
+    validateTipificationsV1(d,'2026-11-30');
+    if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
+    tipificationsHistoryV1['2026-11']=d;
+  }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
+  await Promise.all([current(),historical()]);
 }

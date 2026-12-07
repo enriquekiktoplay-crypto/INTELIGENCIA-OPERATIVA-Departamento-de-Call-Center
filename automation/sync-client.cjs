@@ -24,6 +24,7 @@ const original='await loadDaily65(key);await loadClose48(key);';
 const updated='await loadDaily65(key);await loadTipificationsV1(key);await loadClose48(key);';
 if(html.includes(original))html=html.replace(original,updated);
 else if(!html.includes(updated))throw Error('Login loader sequence not found');
-html=html.replaceAll('V1.48.0 · 07 DIC 2026 · Interfaz actualizada','V1.49.0 · 07 DIC 2026 · Tipificaciones Thor y Genesys');
+const release=JSON.parse(fs.readFileSync(path.join(root,'release.json'),'utf8'));
+html=html.replace(/V1\.(?:48|49|50)\.0 · 07 DIC 2026 · (?:Interfaz actualizada|Tipificaciones Thor y Genesys|Tipificaciones noviembre y diciembre)/g,'V'+release.version+' · 07 DIC 2026 · Tipificaciones noviembre y diciembre');
 fs.writeFileSync(file,html);
 console.log('Public client modules synchronized. Encrypted payloads and keys preserved.');

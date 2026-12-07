@@ -77,9 +77,10 @@
     for (const r of rows) {
       object(r, 'fila Genesys inválida');
       for (const key of ['id', 'name', 'queueId', 'queue']) string(r[key], 'Genesys ' + key + ' requerido');
-      check(['configurada', 'sistema', 'sin_codigo'].includes(r.kind), 'tipo de código inválido');
+      check(['configurada', 'sistema', 'sin_codigo', 'no_resuelto'].includes(r.kind), 'tipo de código inválido');
       check(CHANNELS.includes(r.channel), 'canal Genesys inválido');
       if (r.kind === 'configurada') check(map.get(r.id) === r.name, 'código configurado o nombre no coincide con catálogo');
+      if (r.kind === 'no_resuelto') check(!map.has(r.id) && r.name === r.id, 'código sin nombre debe conservar su ID original sin inventar catálogo');
       check((r.id === NO_CODE) === (r.kind === 'sin_codigo'), 'marcador Sin código inconsistente');
       count(r.count, 'cierres inválidos', true); count(r.handled, 'tramos manejados inválidos', true);
       number(r.acwSeconds, 'segundos ACW inválidos', true); number(r.handleSeconds, 'segundos de manejo inválidos', true);
@@ -97,7 +98,7 @@
     check(t.missingCountRows === missing && t.observedCount === sum(r.rows, 'count'), 'cierres observados o ausentes no concilian');
     check(t.count === completeSum(r.rows, 'count') && t.handled === completeSum(r.rows, 'handled'), 'totales Genesys no concilian o imputan nulos');
     check(t.distinctCodes === new Set(r.rows.filter(x => x.kind !== 'sin_codigo').map(x => x.id)).size, 'catálogo observado no concilia');
-    const absent = r.rows.some(x => x.count === null || x.handled === null || x.acwSeconds === null || x.handleSeconds === null);
+    const absent = r.rows.some(x => x.count === null || x.handled === null || x.acwSeconds === null || x.handleSeconds === null || x.kind === 'no_resuelto');
     check(!absent || r.coverage.status === 'partial', 'métrica ausente sin cobertura parcial');
   }
   function checkThorReport(r, expected) {
@@ -130,7 +131,7 @@
   }
   function validateTipificationsV1(snapshot, expectedDate) {
     const s = object(snapshot, 'snapshot requerido'); date(s.date); timestamp(s.queriedAt);
-    check(s.date.startsWith('2026-12-'), 'mes no compatible con el archivo fijo de diciembre 2026');
+    check(/^2026-(11|12)-/.test(s.date), 'mes de tipificaciones no compatible: noviembre o diciembre 2026');
     check(s.kind === 'tipifications' && s.schemaVersion === 1 && s.timezone === TZ, 'esquema no compatible');
     check(expectedDate === undefined || s.date === expectedDate, 'corte distinto del operativo');
     const p = monthPeriod(s.date); checkPeriod(s.period, p);
@@ -164,6 +165,7 @@
       object(row, 'fila fuente Genesys inválida');
       check(queues.get(row.cola_id) === row.cola, 'cola o nombre no coincide con catálogo');
       if (row.tipo_codigo === 'configurada') check(row.nombre_resuelto === true, 'nombre configurado sin resolver');
+      if (row.tipo_codigo === 'no_resuelto') check(row.nombre_resuelto === false && row.tipificacion === row.tipificacion_id, 'código sin nombre debe conservar la identificación original');
       if (row.tipo_codigo === 'sin_codigo') check(row.tipificacion_id === null, 'código ausente debe ser null en fuente');
       const metrics = object(row.metricas, 'métricas Genesys requeridas');
       const result = {id: row.tipificacion_id === null ? NO_CODE : row.tipificacion_id, name: row.tipificacion, kind: row.tipo_codigo,
@@ -174,12 +176,14 @@
       return result;
     });
     const total = object(r.resumen, 'resumen Genesys requerido');
-    const partial = r.estado === 'parcial' || rows.some(x => x.count === null || x.handled === null || x.acwSeconds === null || x.handleSeconds === null);
+    const partial = r.estado === 'parcial' || rows.some(x => x.count === null || x.handled === null || x.acwSeconds === null || x.handleSeconds === null || x.kind === 'no_resuelto');
+    const unresolved = new Set(rows.filter(x => x.kind === 'no_resuelto').map(x => x.id)).size;
     const notes = uniqueNotes([
       'Cierres = tAcw.count: tramos con ACW, no clientes ni conversaciones únicas. TMO usa tHandle.sum_s / tHandle.count.',
       'La conciliación diaria compara únicamente los conteos observados totales; no certifica igualdad por categoría, cola ni otras métricas.',
       'Sin código conserva el ID estable __sin_codigo__ para el wrapUpCode null de la fuente. No se infiere por diferencia.',
       ...r.advertencias,
+      unresolved ? unresolved + ' código(s) no tienen nombre disponible en el catálogo accesible. Se conserva su identificador original y sus métricas; no se inventa una denominación.' : '',
       partial ? 'Las métricas ausentes permanecen N/D (null). MTD y días conservan sus propios grupos y denominadores; no se imputan valores entre períodos.' : ''
     ]);
     const out = {period: {...expected}, rows, totals: {count: total.cierres_acw, observedCount: total.cierres_acw_observados,
@@ -213,7 +217,7 @@
   }
   function normalizeTipificationsV1(cutoff, genesysBundle, thorBundle, queriedAt) {
     date(cutoff); timestamp(queriedAt);
-    check(cutoff.startsWith('2026-12-'), 'mes no compatible con el archivo fijo de diciembre 2026');
+    check(/^2026-(11|12)-/.test(cutoff), 'mes de tipificaciones no compatible: noviembre o diciembre 2026');
     const p = monthPeriod(cutoff), g = object(genesysBundle, 'bundle Genesys requerido'), t = object(thorBundle, 'bundle Thor requerido');
     check(g.schemaVersion === 1 && g.source === 'Genesys Cloud' && g.cutoff === cutoff, 'bundle Genesys incompatible');
     check(g.catalogue?.fuente === 'Genesys Cloud', 'fuente del catálogo incorrecta');

@@ -99,7 +99,8 @@ async function environment(t, baseline = dailyFixture()) {
   vm.runInContext(source('secure-loaders-v1.js'), context);
   if (baseline) vm.runInContext('revisionV2={baseline};', context);
   return {key, config, context, seal, routes, requests, warnings,
-    daily: () => vm.runInContext('daily65', context), tips: () => vm.runInContext('tipificationsV1', context)};
+    daily: () => vm.runInContext('daily65', context), tips: () => vm.runInContext('tipificationsV1', context),
+    history: () => vm.runInContext('tipificationsHistoryV1', context)};
 }
 
 function corrupt(value) {
@@ -109,18 +110,23 @@ function corrupt(value) {
 }
 
 test('native sealer decrypts through browser loaders with a synthetically wrapped existing login key', async t => {
-  const env = await environment(t), daily = dailyFixture(), tips = tipificationsFixture();
-  const dailyEnvelope = env.seal(daily), tipsEnvelope = env.seal(tips);
+  const env = await environment(t), daily = dailyFixture(), tips = tipificationsFixture(), november = tipificationsFixture('2026-11-30');
+  const dailyEnvelope = env.seal(daily), tipsEnvelope = env.seal(tips), novemberEnvelope = env.seal(november);
   assert.deepEqual(clone(await env.context.decryptOperationalEnvelopeV1(dailyEnvelope, env.key)), daily);
   assert.deepEqual(clone(await env.context.decryptOperationalEnvelopeV1(tipsEnvelope, env.key)), tips);
+  assert.deepEqual(clone(await env.context.decryptOperationalEnvelopeV1(novemberEnvelope, env.key)), november);
   env.routes.set('daily-2026-12.enc.json', dailyEnvelope);
   env.routes.set('tipificaciones-2026-12.enc.json', tipsEnvelope);
+  env.routes.set('tipificaciones-2026-11.enc.json', novemberEnvelope);
   await env.context.loadDaily65(env.key);
   await env.context.loadTipificationsV1(env.key);
   assert.deepEqual(clone(env.daily()), {...daily, loadStatus: 'daily'});
   assert.deepEqual(clone(env.tips()), tips);
+  assert.deepEqual(clone(env.history()), {'2026-11': november});
+  assert.equal(env.history()['2026-11'].genesys.daily.length, 30);
+  assert.equal(env.history()['2026-11'].thor.daily.length, 30);
   assert.equal(env.warnings.length, 0);
-  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json']);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json']);
   assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
 });
 
@@ -199,8 +205,72 @@ test('loaders do not invent an authenticated baseline or display tips before ope
   await assert.rejects(env.context.loadDaily65(env.key));
   assert.equal(env.daily(), null);
   env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture()));
+  env.routes.set('tipificaciones-2026-11.enc.json', env.seal(tipificationsFixture('2026-11-30')));
   await env.context.loadTipificationsV1(env.key);
   assert.equal(env.tips(), null);
+  assert.deepEqual(clone(env.history()), {});
+  assert.equal(env.requests.some(r => r.name === 'tipificaciones-2026-11.enc.json'), false);
+});
+
+test('November download, authentication, cutoff, and month failures clear only November history', async t => {
+  const env = await environment(t), daily = dailyFixture(), december = tipificationsFixture();
+  const novemberEnvelope = env.seal(tipificationsFixture('2026-11-30'));
+  const decemberEnvelope = env.seal(december);
+  env.routes.set('daily-2026-12.enc.json', env.seal(daily));
+  env.routes.set('tipificaciones-2026-12.enc.json', decemberEnvelope);
+  await env.context.loadDaily65(env.key);
+  const originalDaily = env.daily();
+  const failures = [
+    null,
+    new Error('Synthetic November network failure'),
+    {...novemberEnvelope, ciphertext: corrupt(novemberEnvelope.ciphertext)},
+    env.seal(tipificationsFixture('2026-11-29')),
+    decemberEnvelope
+  ];
+  for (const failure of failures) {
+    env.routes.set('tipificaciones-2026-11.enc.json', novemberEnvelope);
+    await env.context.loadTipificationsV1(env.key);
+    assert.equal(env.history()['2026-11'].date, '2026-11-30');
+    env.routes.set('tipificaciones-2026-11.enc.json', failure);
+    await env.context.loadTipificationsV1(env.key);
+    assert.deepEqual(clone(env.history()), {});
+    assert.deepEqual(clone(env.tips()), december);
+    assert.equal(env.daily(), originalDaily);
+  }
+});
+
+test('missing December tips preserve authenticated November when the operational baseline is used', async t => {
+  const baseline = dailyFixture(), env = await environment(t, baseline);
+  const november = tipificationsFixture('2026-11-30');
+  env.routes.set('daily-2026-12.enc.json', null);
+  env.routes.set('tipificaciones-2026-11.enc.json', env.seal(november));
+  await env.context.loadDaily65(env.key);
+  const originalDaily = env.daily();
+  assert.equal(originalDaily.loadStatus, 'baseline');
+  for (const december of [null, env.seal(tipificationsFixture('2026-12-01'))]) {
+    env.routes.set('tipificaciones-2026-12.enc.json', december);
+    await env.context.loadTipificationsV1(env.key);
+    assert.equal(env.tips(), null);
+    assert.deepEqual(clone(env.history()), {'2026-11': november});
+    assert.equal(env.daily(), originalDaily);
+    assert.equal(env.daily().date, baseline.date);
+  }
+});
+
+test('November cannot be decoded into history using a different synthetic login key', async t => {
+  const env = await environment(t);
+  env.routes.set('daily-2026-12.enc.json', env.seal(dailyFixture()));
+  env.routes.set('tipificaciones-2026-12.enc.json', env.seal(tipificationsFixture()));
+  env.routes.set('tipificaciones-2026-11.enc.json', env.seal(tipificationsFixture('2026-11-30')));
+  await env.context.loadDaily65(env.key);
+  await env.context.loadTipificationsV1(env.key);
+  assert.ok(env.history()['2026-11']);
+  const originalDaily = env.daily();
+  const wrong = await crypto.webcrypto.subtle.importKey('raw', crypto.randomBytes(32), {name: 'AES-GCM'}, false, ['decrypt']);
+  await env.context.loadTipificationsV1(wrong);
+  assert.equal(env.tips(), null);
+  assert.deepEqual(clone(env.history()), {});
+  assert.equal(env.daily(), originalDaily);
 });
 
 test('login denies a wrong synthetic password before any report loading or plaintext document write', async () => {

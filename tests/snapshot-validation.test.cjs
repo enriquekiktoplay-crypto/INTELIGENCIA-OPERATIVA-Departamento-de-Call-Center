@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const {validateTipificationsV1} = require('../automation/tipifications-data-v1.js');
 const loader = fs.readFileSync(path.join(__dirname, '../automation/load-update-v2.js'), 'utf8');
 const quality = fs.readFileSync(path.join(__dirname, '../automation/quality-update-v2.js'), 'utf8');
 
@@ -26,9 +27,30 @@ function fixture() {
   };
 }
 function harness(extra = {}) {
-  const context = vm.createContext({tipificationsV1: null, ...extra});
+  const context = vm.createContext({tipificationsV1: null, tipificationsHistoryV1: {}, validateTipificationsV1, ...extra});
   vm.runInContext(loader, context);
   return context;
+}
+
+function tipificationsFixture(date = '2026-11-30') {
+  const from = date.slice(0, 8) + '01';
+  const period = (first, last) => ({from: first, to: last, tz: 'America/Caracas'});
+  const p = period(from, date);
+  const days = Array.from({length: Number(date.slice(8))}, (_, i) => date.slice(0, 8) + String(i + 1).padStart(2, '0'));
+  const genesys = period => ({period, rows: [], totals: {count: 0, observedCount: 0, missingCountRows: 0, distinctCodes: 0, handled: 0}, coverage: {status: 'ok', notes: []}});
+  const thor = period => ({period, rows: [], totals: {count: 0, transferred: 0, taggedConversations: 0, eligibleConversations: 0, coveragePct: 0}, coverage: {status: 'ok', notes: []}});
+  const reconcile = () => ({observedMtd: 0, observedDaily: 0, difference: 0, reconciled: true});
+  const mtd = genesys(p);
+  mtd.coverage.chat = {status: 'verified-empty', observedCount: 0, missingCountRows: 0};
+  return {kind: 'tipifications', schemaVersion: 1, date, timezone: 'America/Caracas', queriedAt: '2026-12-03T12:00:00Z', period: p,
+    genesys: {source: 'Genesys Cloud', unit: 'tramos_de_atencion_con_ACW', catalog: [], mtd,
+      daily: days.map(d => ({date: d, ...genesys(period(d, d))})), reconciliation: reconcile()},
+    thor: {source: 'Thor / Dakso', unit: 'conteo_distribucion_support_item', dimension: 'output.support_item', channelAvailable: false,
+      mtd: thor(p), daily: days.map(d => ({date: d, ...thor(period(d, d))})), reconciliation: reconcile()}};
+}
+
+function installStubs(context) {
+  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(){globalThis.dailyInstalled=true}","function installFinancialUpdateV2(){}","function installOperationalQualityV2(){}","function installTipificationsV1(d,h){globalThis.receivedTip=d;globalThis.receivedHistory=h}","function installInterfaceUpdateV1(){}"]', context);
 }
 
 test('accepts explicit nonreconciled series and preserves missing states', () => {
@@ -63,12 +85,22 @@ test('rejects absent or falsely reconciled WhatsApp evidence', () => {
   assert.equal(harness().validateDailySnapshotV2(reconciled), reconciled);
 });
 
-test('JSON containing script terminators remains data after injection', () => {
+test('current and November JSON containing script terminators remain data after injection', () => {
   const hostile = '</ScRiPt><script>globalThis.injected=true</script><img src=x onerror=alert(1)>';
   const d = fixture(); d.agents[0][1] = hostile;
   const calls = [];
-  const c = harness({daily65: d, tipificationsV1: {label: hostile}, validateTipificationsV1(value, date) {calls.push({value, date}); return value;}});
-  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=["function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1];globalThis.installOrder=[\\\"dashboard\\\"]}","function installFinancialUpdateV2(){installOrder.push(\\\"finance\\\")}","function installOperationalQualityV2(){installOrder.push(\\\"quality\\\")}","function installTipificationsV1(d){globalThis.receivedTip=d.label;installOrder.push(\\\"tipifications\\\")}","function installInterfaceUpdateV1(){installOrder.push(\\\"interface\\\")}"]', c);
+  const current = {...tipificationsFixture(d.date), label: hostile}, historical = {...tipificationsFixture(), label: hostile};
+  const validator = validateTipificationsV1;
+  const c = harness({daily65: d, tipificationsV1: current, tipificationsHistoryV1: {'2026-11': historical},
+    validateTipificationsV1(value, date) {calls.push({value, date}); return validator(value, date);},
+    syntheticModules: [
+      'function installDashboardUpdateV2(d,r){globalThis.received=d.agents[0][1];globalThis.installOrder=["dashboard"]}',
+      'function installFinancialUpdateV2(){installOrder.push("finance")}',
+      'function installOperationalQualityV2(){installOrder.push("quality")}',
+      'function installTipificationsV1(d,h){globalThis.receivedTip=d.label;globalThis.receivedHistory=h["2026-11"].label;installOrder.push("tipifications")}',
+      'function installInterfaceUpdateV1(){installOrder.push("interface")}'
+    ]});
+  vm.runInContext('revisionV2={finance:{invoice:{}},note:"test"};revisionSourcesV2=syntheticModules;', c);
   const patched = c.patchRevisionV2('<html><script>var currentPage="home";function show(){}</script></html>');
   assert.equal((patched.match(/<\/script/gi) || []).length, 1);
   const script = patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>'));
@@ -76,10 +108,12 @@ test('JSON containing script terminators remains data after injection', () => {
   vm.runInContext(script, output);
   assert.equal(output.received, hostile);
   assert.equal(output.receivedTip, hostile);
+  assert.equal(output.receivedHistory, hostile);
   assert.equal(output.injected, undefined);
   assert.deepEqual(Array.from(output.installOrder), ['dashboard', 'finance', 'quality', 'tipifications', 'interface']);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.equal(calls[0].date, d.date);
+  assert.equal(calls[1].date, '2026-11-30');
 });
 
 test('missing tipifications stay null while the operational dashboard installs', () => {
@@ -90,6 +124,35 @@ test('missing tipifications stay null while the operational dashboard installs',
   vm.runInContext(patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>')), output);
   assert.equal(output.dailyInstalled, true);
   assert.equal(output.receivedTip, null);
+});
+
+test('a validated November snapshot installs independently while December tips are absent', () => {
+  const november = tipificationsFixture();
+  const c = harness({daily65: fixture(), tipificationsHistoryV1: {'2026-11': november}});
+  installStubs(c);
+  const patched = c.patchRevisionV2('<html><script>var currentPage="home";function show(){}</script></html>');
+  const output = vm.createContext({});
+  vm.runInContext(patched.slice(patched.indexOf('<script>') + 8, patched.lastIndexOf('</script>')), output);
+  assert.equal(output.dailyInstalled, true);
+  assert.equal(output.receivedTip, null);
+  assert.deepEqual(JSON.parse(JSON.stringify(output.receivedHistory)), {'2026-11': november});
+  assert.equal(output.receivedHistory['2026-11'].genesys.daily.length, 30);
+});
+
+test('revision injection rejects mismatched archive keys, incomplete November, and December content in November', () => {
+  const incomplete = tipificationsFixture(); incomplete.genesys.daily.pop();
+  const wrongPeriod = tipificationsFixture(); wrongPeriod.period.from = '2026-11-02';
+  for (const history of [
+    {'2026-10': tipificationsFixture()},
+    {'2026-11': tipificationsFixture('2026-11-29')},
+    {'2026-11': tipificationsFixture('2026-12-02')},
+    {'2026-11': incomplete},
+    {'2026-11': wrongPeriod}
+  ]) {
+    const c = harness({daily65: fixture(), tipificationsHistoryV1: history});
+    installStubs(c);
+    assert.throws(() => c.patchRevisionV2('<html><script>function show(){}</script></html>'));
+  }
 });
 
 test('quality notice escapes source text and does not duplicate itself', () => {

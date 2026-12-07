@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const modulePath = path.join(__dirname, '../automation/tipifications-ui-v1.js');
-const {tipificationsViewV1: view, tipificationsMarkupV1: markup, tipificationsTableV1: table} = require(modulePath);
+const {tipificationsScopeV1: scope, tipificationsViewV1: view, tipificationsMarkupV1: markup, tipificationsTableV1: table} = require(modulePath);
 
 const copy = value => JSON.parse(JSON.stringify(value));
 const state = extra => ({source: 'genesys', from: '2026-12-01', to: '2026-12-03', channel: 'all', queue: 'all', search: '', ...extra});
@@ -19,6 +19,23 @@ function fixture() {
   const thorTotals = {count:20,transferred:5,taggedConversations:15,eligibleConversations:50,coveragePct:30};
   const thor = {source:'Synthetic Dakso',unit:'conteo_distribucion_support_item',dimension:'output.support_item',channelAvailable:false,mtd:{period:{from:'2026-12-01',to:'2026-12-03'},rows:thorRows,totals:thorTotals,coverage:{status:'partial',notes:['Clasificación disponible para una parte de las conversaciones.']}},daily:[dayReport('2026-12-01',[{id:'consulta',name:'Consulta',count:5,transferred:1}],{taggedConversations:4,eligibleConversations:10}),dayReport('2026-12-02',[{id:'consulta',name:'Consulta',count:5,transferred:1}],{taggedConversations:4,eligibleConversations:10}),dayReport('2026-12-03',[{id:'soporte',name:'Soporte',count:8,transferred:2}],{taggedConversations:7,eligibleConversations:30})],reconciliation:{observedMtd:20,observedDaily:18,difference:-2,reconciled:false}};
   return {kind:'tipifications',schemaVersion:1,date:'2026-12-03',timezone:'America/Caracas',queriedAt:'2026-12-04T11:00:00Z',period:{from:'2026-12-01',to:'2026-12-03',tz:'America/Caracas'},genesys,thor};
+}
+
+function novemberFixture() {
+  const data=fixture();data.date='2026-11-30';data.period={from:'2026-11-01',to:'2026-11-30',tz:'America/Caracas'};
+  const genesysRow={id:'nov-synthetic',name:'Categoría noviembre',kind:'catalog',channel:'voice',queueId:'q-nov',queue:'Cola noviembre',count:3,handled:2,handleSeconds:60,acwSeconds:10};
+  const thorRow={id:'nov-thor',name:'Consulta noviembre',count:2,transferred:1};
+  data.genesys.daily=[];data.thor.daily=[];
+  for(let day=1;day<=30;day++){
+    const date='2026-11-'+String(day).padStart(2,'0'),period={from:date,to:date,tz:'America/Caracas'};
+    data.genesys.daily.push({date,period,rows:[copy(genesysRow)],totals:{count:3,observedCount:3,handled:2},coverage:{status:'ok',notes:[]}});
+    data.thor.daily.push({date,period,rows:[copy(thorRow)],totals:{count:2,transferred:1,taggedConversations:2,eligibleConversations:4,coveragePct:50},coverage:{status:'partial',notes:[]}});
+  }
+  data.genesys.mtd={period:data.period,rows:[{...genesysRow,count:90,handled:60,handleSeconds:1800,acwSeconds:300}],totals:{count:90,observedCount:90,handled:60},coverage:{status:'ok',notes:[]}};
+  data.thor.mtd={period:data.period,rows:[{...thorRow,count:60,transferred:30}],totals:{count:60,transferred:30,taggedConversations:60,eligibleConversations:120,coveragePct:50},coverage:{status:'partial',notes:[]}};
+  data.genesys.reconciliation={observedMtd:90,observedDaily:90,difference:0,reconciled:true};
+  data.thor.reconciliation={observedMtd:60,observedDaily:60,difference:0,reconciled:true};
+  return data;
 }
 
 test('full range uses MTD without replacing it with a non-reconciled daily sum', () => {
@@ -106,22 +123,47 @@ test('table search changes visible rows, preserving filter denominator and escap
   assert.ok(!markup(result,state()).includes('<img'));
 });
 
-function navigationFixture() {
+function navigationFixture(current=fixture(),history={}) {
   const nodes=new Map(),calls=[];
   class Node {
-    constructor(tag){this.tagName=tag;this.dataset={};this.children=[];this.listeners={};this.textContent='';this.classList={toggle(){}};}
+    constructor(tag){this.tagName=tag;this.dataset={};this.children=[];this.controls=[];this.listeners={};this.textContent='';this.classList={toggle(){}};}
     append(...children){for(const child of children){this.children.push(child);if(child.id)nodes.set(child.id,child);}}
     prepend(...children){this.children.unshift(...children);for(const child of children)if(child.id)nodes.set(child.id,child);}
     addEventListener(name,fn){this.listeners[name]=fn;}
-    querySelectorAll(selector){return selector==='button'?this.children.filter(child=>child.tagName==='button'):[];}
-    querySelector(){return null;}
+    querySelectorAll(selector){
+      if(selector==='button')return this.children.filter(child=>child.tagName==='button');
+      const match=selector.match(/^\[data-([a-z0-9-]+)\]$/);
+      if(match){const key=match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());return this.controls.filter(control=>Object.hasOwn(control.dataset,key));}
+      return [];
+    }
+    querySelector(selector){return selector.startsWith('#')?[...this.children,...this.controls].find(node=>node.id===selector.slice(1))||null:this.querySelectorAll(selector)[0]||null;}
+    focus(){document.activeElement=this;}
+    set innerHTML(value){
+      this._html=value;
+      if(this.id!=='content')return;
+      this.children=[];this.controls=[];
+      for(const id of [...nodes.keys()])if(id.startsWith('tip1-'))nodes.delete(id);
+      for(const match of value.matchAll(/<(input|select|button|div|span)\b([^>]*)>/g)){
+        const attrs=Object.fromEntries([...match[2].matchAll(/([a-z0-9-]+)="([^"]*)"/g)].map(item=>[item[1],item[2]]));
+        if(!attrs.id&&!Object.keys(attrs).some(key=>key.startsWith('data-tip1-')))continue;
+        const node=new Node(match[1]);node.id=attrs.id;node.value=attrs.value||'';
+        for(const [key,val] of Object.entries(attrs))if(key.startsWith('data-'))node.dataset[key.slice(5).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=val;
+        if(match[1]==='select'){
+          const body=value.slice(match.index+match[0].length).split('</select>')[0];
+          const options=[...body.matchAll(/<option value="([^"]*)"([^>]*)>/g)];
+          node.value=(options.find(option=>option[2].includes('selected'))||options[0])?.[1]||'';
+        }
+        this.controls.push(node);if(node.id)nodes.set(node.id,node);
+      }
+    }
+    get innerHTML(){return this._html||'';}
   }
   for(const id of ['content','nav','title']){const node=new Node(id==='nav'?'nav':'div');node.id=id;nodes.set(id,node);}
   const document={getElementById:id=>nodes.get(id)||null,createElement:tag=>new Node(tag),head:new Node('head'),activeElement:null};
   const context=vm.createContext({document,period:{value:'Diciembre'},currentPage:'Dirección ejecutiva',unlocked42:'synthetic-session',request42:7,window:{scrollTo:(...args)=>calls.push(['scroll',...args])},Intl,Date,console});
   context.show=function(name){calls.push(['original',name]);context.currentPage=name;};
   vm.runInContext(fs.readFileSync(modulePath,'utf8'),context);
-  context.installTipificationsV1(fixture());
+  context.installTipificationsV1(current,history);
   return {context,nodes,calls};
 }
 
@@ -135,4 +177,60 @@ test('navigation adds one route, clears administrative state on departure and de
   context.show('Genesys Cloud');assert.ok(calls.some(call=>call[0]==='original'&&call[1]==='Genesys Cloud'));
   assert.equal(nodes.get('content').children[0].id,'tip1-shortcut');
   context.installTipificationsV1(fixture());assert.equal(nodes.get('nav').children.length,1);
+});
+
+test('month resolution selects independent November and December snapshots without adding their bases',()=>{
+  const dec=fixture(),nov=novemberFixture(),history={'2026-11':nov};
+  assert.equal(scope(dec,history,'Noviembre').snapshot,nov);assert.equal(scope(dec,history,'Diciembre').snapshot,dec);
+  assert.equal(scope(dec,history,'annual').monthKey,'2026-12');assert.equal(scope(dec,history,'Acumulado disponible').monthKey,'2026-12');
+  assert.equal(scope(dec,history,'annual','2026-11').snapshot,nov);
+  const selected=scope(dec,history,'Noviembre');
+  const result=view(selected.snapshot,state({from:'2026-11-01',to:'2026-11-30'}),selected.monthName);
+  assert.equal(result.count,90);assert.equal(result.daily.length,30);assert.equal(result.first,'2026-11-01');assert.equal(result.last,'2026-11-30');
+});
+
+test('missing December never relabels a valid November history as current December data',()=>{
+  const nov=novemberFixture(),history={'2026-11':nov},selected=scope(null,history,'Diciembre');
+  assert.equal(selected.snapshot,null);assert.equal(selected.monthKey,null);assert.equal(selected.monthName,'Diciembre');
+  const result={...view(selected.snapshot,state(),'Diciembre'),scope:selected};
+  const html=markup(result,state());assert.ok(html.includes('No hay tipificaciones disponibles para Diciembre'));
+  assert.ok(html.includes('id="tip1-month"'));assert.ok(html.includes('Noviembre 2026'));assert.ok(!html.includes('Cierres ACW'));
+  assert.equal(scope(null,history,'Noviembre').snapshot,nov);assert.equal(scope(null,history,'annual').snapshot,nov);
+});
+
+test('navigation restores coherent filters by source and month through November, December and annual',()=>{
+  const {context,nodes}=navigationFixture(fixture(),{'2026-11':novemberFixture()});
+  const change=(id,value)=>{const control=nodes.get(id);assert.ok(control,id+' must exist');control.value=value;control.listeners.change();};
+  context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-01');assert.equal(nodes.get('tip1-to').value,'2026-12-03');
+  change('tip1-from','2026-12-02');change('tip1-channel','voice');
+  context.period.value='Noviembre';context.show('Tipificaciones');
+  assert.equal(nodes.get('tip1-from').value,'2026-11-01');assert.equal(nodes.get('tip1-to').value,'2026-11-30');assert.equal(nodes.get('tip1-channel').value,'all');
+  change('tip1-from','2026-11-05');
+  const sourceButton=nodes.get('content').querySelectorAll('[data-tip1-source]').find(button=>button.dataset.tip1Source==='thor');sourceButton.listeners.click();
+  assert.equal(nodes.get('tip1-from').value,'2026-11-01');assert.equal(nodes.get('tip1-channel'),undefined);
+  nodes.get('content').querySelectorAll('[data-tip1-source]').find(button=>button.dataset.tip1Source==='genesys').listeners.click();
+  assert.equal(nodes.get('tip1-from').value,'2026-11-05');
+  context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');assert.equal(nodes.get('tip1-channel').value,'voice');
+  context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-12');
+  change('tip1-month','2026-11');assert.equal(context.period.value,'annual');assert.equal(nodes.get('tip1-from').value,'2026-11-05');
+  assert.ok(nodes.get('content').innerHTML.includes('no suma noviembre y diciembre'));
+  context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');
+  context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-11');
+  assert.equal(nodes.get('tip1-from').value,'2026-11-05');
+});
+
+test('installation with current data unavailable still opens November from its empty December state',()=>{
+  const {context,nodes}=navigationFixture(null,{'2026-11':novemberFixture()});
+  context.show('Tipificaciones');assert.ok(nodes.get('content').innerHTML.includes('No hay tipificaciones disponibles para Diciembre'));
+  const month=nodes.get('tip1-month');month.value='2026-11';month.listeners.change();
+  assert.equal(context.period.value,'Noviembre');assert.equal(nodes.get('tip1-from').value,'2026-11-01');assert.equal(nodes.get('tip1-to').value,'2026-11-30');
+  assert.ok(nodes.get('content').innerHTML.includes('Cierres ACW'));
+});
+
+test('unresolved source codes stay counted with visible original IDs and no invented category name',()=>{
+  const data=novemberFixture(),row=data.genesys.mtd.rows[0];row.kind='no_resuelto';row.id='synthetic-unresolved';row.name=row.id;
+  const result=view(data,state({from:'2026-11-01',to:'2026-11-30'}),'Noviembre');
+  assert.equal(result.count,90);assert.equal(result.distinctCodes,1);assert.equal(result.rows[0].name,'synthetic-unresolved');
+  const resultTable=table(result,'synthetic-unresolved');assert.ok(resultTable.html.includes('Código sin nombre'));assert.ok(resultTable.html.includes('synthetic-unresolved'));
+  assert.ok(markup(result,state()).includes('Código sin nombre · synthetic-unresolved'));
 });
