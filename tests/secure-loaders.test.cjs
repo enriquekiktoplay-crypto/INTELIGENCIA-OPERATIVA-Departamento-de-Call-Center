@@ -126,7 +126,7 @@ test('native sealer decrypts through browser loaders with a synthetically wrappe
   assert.equal(env.history()['2026-11'].genesys.daily.length, 30);
   assert.equal(env.history()['2026-11'].thor.daily.length, 30);
   assert.equal(env.warnings.length, 0);
-  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json']);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json']);
   assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
 });
 

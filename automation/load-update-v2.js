@@ -46,6 +46,6 @@ function patchRevisionV2(html) {
     if(month==='2026-11')validateTipificationsV1(data,'2026-11-30');
     else validateMonthlyTipifications(month,data);
   }
-  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+','+json(tipificationsHistoryV1)+','+json(daily65.equivalentCuts || null)+');installInterfaceUpdateV1('+json(daily65)+');show(currentPage);\n';
+  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+','+json(tipificationsHistoryV1)+','+json({...daily65.equivalentCuts,history:daily65.executiveHistory})+');installInterfaceUpdateV1('+json(daily65)+');show(currentPage);\n';
   return html.slice(0,at)+code+html.slice(at);
 }

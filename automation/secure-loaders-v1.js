@@ -49,7 +49,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -84,4 +84,19 @@ async function loadMonthlyArchive(key) {
       tipificationsHistoryV1[month] = snapshot;
     }
   } catch (error) {console.warn('Histórico mensual no disponible.',error.name);}
+}
+
+async function loadExecutiveHistory(key) {
+  if (!daily65) return;
+  try {
+    const res=await fetch(new URL('comparativa-ejecutiva-historica.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if (!res.ok) return;
+    const archive=await decryptOperationalEnvelopeV1(await res.json(),key);
+    if (archive.kind!=='executive-history' || !archive.months) return;
+    for (const [month,part] of Object.entries(archive.months)) {
+      if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month) || part.days?.length!==8 ||
+          !part.days.every((d,i)=>d.date===month+'-0'+(i+1)) || !part.support?.message || !part.support?.voice) return;
+    }
+    daily65.executiveHistory=archive.months;
+  } catch { /* The current operational cut can load independently. */ }
 }

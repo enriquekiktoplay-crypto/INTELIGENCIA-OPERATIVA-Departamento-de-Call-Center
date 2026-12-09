@@ -220,7 +220,7 @@ function tipificationsTableV1(view, query) {
   return {count: rows.length, total: view.rows.length, html: rows.length ? '<div class="tablewrap tip1-table-scroll" role="region" aria-label="Detalle de tipificaciones" tabindex="0"><table data-ui1-decorated="true"><thead><tr>' + headers.map(header => '<th scope="col">' + safe(header) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table></div>' : '<p class="tip1-empty" role="status">' + (q ? 'No hay filas que coincidan con la búsqueda.' : 'No hay filas disponibles para este filtro.') + '</p>'};
 }
 
-function equivalentCutsPanel(host, cuts, current, history, choice) {
+function equivalentCutsPanel(host, cuts, current, history, choice, selectedPeriod) {
   const section = document.createElement('section');
   section.className = 'card';
   section.id = 'equivalent-cuts';
@@ -228,12 +228,16 @@ function equivalentCutsPanel(host, cuts, current, history, choice) {
   const heading = document.createElement('h3');
   heading.textContent = 'Comparar con el mismo corte del mes anterior';
   section.append(heading);
-  if (!cuts) {
+  const labels=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const monthIndex=selectedPeriod==='annual' ? 11 : labels.indexOf(selectedPeriod);
+  const key=offset=>new Date(Date.UTC(2026,monthIndex+offset,1)).toISOString().slice(0,7);
+  const keys=[key(-1),key(0)];
+  const months=monthIndex===11 ? [cuts?.months?.['11'],cuts?.months?.['12']] : keys.map(k=>cuts?.history?.[k]);
+  if (monthIndex<0 || months.some(m=>!m?.days?.length) || months[0].days.length!==months[1].days.length) {
     section.append('N/D · Comparación diaria pendiente para este corte.');
     return;
   }
-  const months = [cuts.months['11'], cuts.months['12']];
-  const names = ['Noviembre','Diciembre'];
+  const names=keys.map(k=>labels[Number(k.slice(5))-1]+(monthIndex===0?' '+k.slice(0,4):''));
   const nf = new Intl.NumberFormat('es-VE', {maximumFractionDigits: 1});
   const format = n => Number.isFinite(n) ? nf.format(n) : 'N/D';
   const options = {thor:'Conversaciones de Thor',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'};
@@ -247,10 +251,12 @@ function equivalentCutsPanel(host, cuts, current, history, choice) {
   section.append(chart);
   const strictSum = values => values.length && values.every(Number.isFinite) ? values.reduce((a,b)=>a+b,0) : null;
   function series(month, index) {
-    const tips = index ? current : history?.['2026-11'];
+    const tips = keys[index]===current?.date?.slice(0,7) ? current : history?.[keys[index]];
+    const reports=choice.metric==='payment' && tips?.genesys ? tipificationDays(tips.genesys,'genesys') : [];
     return month.days.map(day => {
       if (choice.metric !== 'payment') return day[choice.metric];
-      const rows = tips?.genesys?.daily?.find(item => item.date === day.date)?.rows;
+      if (Object.hasOwn(day,'payment')) return day.payment;
+      const rows = reports.find(item => item.date === day.date)?.rows;
       if (!Array.isArray(rows)) return null;
       const matches = rows.filter(row => row.name === 'Pago previamente procesado');
       return matches.length ? strictSum(matches.map(row => row.count)) : 0;
@@ -287,7 +293,13 @@ function equivalentCutsPanel(host, cuts, current, history, choice) {
       return '<line x1="48" x2="579" y1="'+pos+'" y2="'+pos+'" stroke="currentColor" opacity=".15"/><text x="43" y="'+(pos+4)+'" text-anchor="end">'+format(v)+'</text>';
     }).join('');
     const summary = '<div class="cuts-summary">'+months.map((m,i)=>'<div><small>'+names[i]+' · días 1–'+size+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals,false)+'</strong></div></div>';
-    chart.innerHTML=summary+'<p>Días 1 al '+size+' de noviembre y diciembre de 2026 · hora de Caracas</p><p><b style="color:'+colors[0]+'">┄ Noviembre</b>　<b style="color:'+colors[1]+'">━ Diciembre</b></p><svg viewBox="0 0 600 180" role="img" aria-label="Comparación diaria por mes en el indicador seleccionado" style="width:100%;max-height:280px"><g fill="currentColor" font-size="11">'+grid+ticks.map(n=>'<text x="'+x(n-1)+'" y="171" text-anchor="middle">'+n+'</text>').join('')+'</g><path d="M48 29V150H580" fill="none" stroke="currentColor" opacity=".3"/>'+(size>=5?'<path d="M'+x(4)+' 21V150" stroke="currentColor" stroke-dasharray="3 4"/><text x="'+x(4)+'" y="15" text-anchor="middle" font-size="10" fill="currentColor">Corte · día 5</text>':'')+lines+'</svg><div style="overflow:auto"><table><thead><tr><th>Indicador</th><th>Noviembre</th><th>Diciembre</th><th>Diferencia</th><th>Variación</th></tr></thead><tbody>'+rows+'</tbody></table></div><details><summary>Valores diarios</summary><table><tr><th>Día</th><th>Noviembre</th><th>Diciembre</th></tr>'+values[0].map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+format(v)+'</td><td>'+format(values[1][i])+'</td></tr>').join('')+'</table></details>';
+    chart.innerHTML=summary+'<p>Días 1 al '+size+' de '+names.join(' y ')+' · hora de Caracas</p><p><b style="color:'+colors[0]+'">┄ '+names[0]+'</b>　<b style="color:'+colors[1]+'">━ '+names[1]+'</b></p><svg viewBox="0 0 600 180" role="img" aria-label="Comparación diaria por mes en el indicador seleccionado" style="width:100%;max-height:280px"><g fill="currentColor" font-size="11">'+grid+ticks.map(n=>'<text x="'+x(n-1)+'" y="171" text-anchor="middle">'+n+'</text>').join('')+'</g><path d="M48 29V150H580" fill="none" stroke="currentColor" opacity=".3"/>'+(size>=5?'<path d="M'+x(4)+' 21V150" stroke="currentColor" stroke-dasharray="3 4"/><text x="'+x(4)+'" y="15" text-anchor="middle" font-size="10" fill="currentColor">Corte · día 5</text>':'')+lines+'</svg><div style="overflow:auto"><table><thead><tr><th>Indicador</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación</th></tr></thead><tbody>'+rows+'</tbody></table></div><details><summary>Valores diarios</summary><table><tr><th>Día</th><th>'+names[0]+'</th><th>'+names[1]+'</th></tr>'+values[0].map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+format(v)+'</td><td>'+format(values[1][i])+'</td></tr>').join('')+'</table></details>';
+    const unavailable=names.filter((_,i)=>!values[i].some(Number.isFinite));
+    if (unavailable.length) {
+      const notice=document.createElement('p');
+      notice.textContent=options[choice.metric]+' · Sin serie diaria disponible para '+unavailable.join(' y ')+'.';
+      chart.prepend(notice);
+    }
     const coverage=document.createElement('p');
     coverage.textContent='Recontactos después de Thor · '+months.map((m,i)=>names[i]+' '+format(m.recontacts)+(m.recontacts===null&&m.customerReason?' ('+m.customerReason+')':'')).join(' · ');
     chart.append(coverage);
@@ -381,8 +393,8 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   }
   const comparisonChoice = {metric: 'thor'};
   function shortcut() {
-    if (currentPage === 'Dirección ejecutiva' && ['Diciembre','annual'].includes(period.value) && !host.querySelector('#equivalent-cuts') && !host.querySelector('#adminForm42')) {
-      equivalentCutsPanel(host, cuts, currentSnapshot, historySnapshots, comparisonChoice);
+    if (currentPage === 'Dirección ejecutiva' && !host.querySelector('#equivalent-cuts') && !host.querySelector('#adminForm42')) {
+      equivalentCutsPanel(host, cuts, currentSnapshot, historySnapshots, comparisonChoice, period.value);
     }
     if (!['Genesys Cloud','Thor y Dakso'].includes(currentPage) || host.querySelector('#tip1-shortcut') || host.querySelector('#adminForm42')) return;
     const card = document.createElement('div'); card.id = 'tip1-shortcut'; card.className = 'card tip1-shortcut';
