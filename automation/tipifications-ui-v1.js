@@ -62,7 +62,7 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const from = day(filters?.from) || first, to = day(filters?.to) || last;
   if (from < first || to > last || from > to || from.slice(0, 7) !== first.slice(0, 7) || to.slice(0, 7) !== first.slice(0, 7)) return {...base, month, from, to, reason: 'range'};
   const source = base.source;
-  const fullPeriod = from === first && to === last;
+  const fullPeriod = from === first && to === last && !filters?.useDaily;
   const expectedDates = [];
   for (let cursor = new Date(from + 'T00:00:00Z'); cursor.toISOString().slice(0, 10) <= to; cursor.setUTCDate(cursor.getUTCDate() + 1)) expectedDates.push(cursor.toISOString().slice(0, 10));
   const dailyReports = tipificationDays(source,sourceKey);
@@ -137,7 +137,7 @@ function tipificationsMarkupV1(view, state) {
   const sourceButtons = '<div class="tip1-sources" role="group" aria-label="Fuente de tipificaciones"><button type="button" class="action" data-tip1-source="genesys" aria-pressed="' + (view.sourceKey === 'genesys') + '">Genesys Cloud</button><button type="button" class="action" data-tip1-source="thor" aria-pressed="' + (view.sourceKey === 'thor') + '">Thor · Dakso</button></div>';
   const scope = view.scope;
   const monthChooser = scope && scope.availableMonths.length ? '<div class="card tip1-month-card"><label for="tip1-month">Mes de tipificaciones<select id="tip1-month">' + (!scope.monthKey ? option('', 'Selecciona un mes disponible…', '') : '') + scope.availableMonths.map(month => option(month.key, month.label, scope.monthKey)).join('') + '</select></label><label for="tip1-compare">Comparar con<select id="tip1-compare">' + option('', 'Sin comparación', state.compare || '') + scope.availableMonths.filter(m => m.key !== scope.monthKey).map(m => option(m.key,m.label,state.compare)).join('') + '</select></label></div>' : '';
-  let comparison = '';
+  let comparison = view.comparisonMessage ? '<p class="card" role="status">'+safe(view.comparisonMessage)+'</p>' : '';
   if (view.comparison) {
     const {left,right,label} = view.comparison;
     const header = '<thead><tr><th>Tipificación</th><th>'+safe(scope.monthLabel)+'</th><th>'+safe(label)+'</th><th>Diferencia¹</th></tr></thead>';
@@ -145,11 +145,11 @@ function tipificationsMarkupV1(view, state) {
     const rows = entry('Total con conteo completo',left.count,right.count) + entry('Conteo observado',left.observedCount,right.observedCount);
     const values = v => new Map(v.ranking.map(row=>[row.id,row]));
     const one=values(left), two=values(right);
-    const count=(map,id,v)=>map.has(id)?map.get(id).count:v.available && (v.source?.mtd?.rows?.length || finite(v.count))?0:null;
+    const count=(map,id,v)=>map.has(id)?map.get(id).count:v.available && v.dailyCoverage===v.expectedDates.length?0:null;
     const ids=[...new Set([...one.keys(),...two.keys()])].sort((a,b)=>Math.max(one.get(b)?.observedCount||0,two.get(b)?.observedCount||0)-Math.max(one.get(a)?.observedCount||0,two.get(a)?.observedCount||0));
-    comparison='<div class="card"><h3>Comparación mensual</h3><p>'+safe(scope.monthLabel)+' · '+date(left.first)+' – '+date(left.last)+' &nbsp; | &nbsp; '+safe(label)+' · '+date(right.first)+' – '+date(right.last)+'</p><p class="tip1-muted">Acumulados hasta las fechas indicadas, con la misma fuente, canal y cola. ¹ Mes principal menos mes de comparación. N/D indica información insuficiente.</p><div class="tip1-table-scroll"><table>'+header+'<tbody>'+rows+ids.map(id=>entry((one.get(id)||two.get(id)).name,count(one,id,left),count(two,id,right))).join('')+'</tbody></table></div></div>';
+    comparison='<div class="card"><h3>Comparación por tipificación</h3><p>'+safe(scope.monthLabel)+' · '+date(left.from)+' – '+date(left.to)+' &nbsp; | &nbsp; '+safe(label)+' · '+date(right.from)+' – '+date(right.to)+'</p><p class="tip1-muted">Suma de los reportes diarios del rango, con la misma fuente, canal y cola. ¹ Mes principal menos mes de comparación. N/D indica información insuficiente.</p><div class="tip1-table-scroll"><table>'+header+'<tbody>'+rows+ids.map(id=>entry((one.get(id)||two.get(id)).name,count(one,id,left),count(two,id,right))).join('')+'</tbody></table></div></div>';
   }
-  const opening = '<section id="tipifications-v1" aria-label="Tipificaciones operativas">' + sourceButtons + monthChooser + comparison;
+  const opening = '<section id="tipifications-v1" aria-label="Tipificaciones operativas">' + sourceButtons + monthChooser;
   if (!view.available) {
     const message = view.reason === 'unclassified' ? 'Dakso no devuelve una distribución de tipificaciones para este mes.' : view.reason === 'range' ? 'Selecciona un rango válido entre ' + date(view.first) + ' y ' + date(view.last) + ', con fecha inicial igual o anterior a la final.' : scope && !scope.annual ? 'No hay tipificaciones disponibles para ' + scope.requestedPeriod + '. ' + (scope.availableMonths.length ? 'Puedes elegir uno de los meses cargados en el selector de esta sección.' : 'La sección permanece sin cifras hasta disponer de un corte validado.') : view.reason === 'period' ? 'No hay tipificaciones incorporadas para el período seleccionado. La cobertura disponible es del ' + date(view.first) + ' al ' + date(view.last) + '; no representa un histórico anual.' : 'No se pudo cargar el archivo de tipificaciones. Esta sección permanece sin cifras hasta disponer de un corte validado.';
     return opening + '<div class="card tip1-empty" role="status"><h3>' + (view.reason === 'range' ? 'Rango no válido' : 'Tipificaciones no disponibles') + '</h3><p>' + safe(message) + '</p>' + (view.reason === 'period' && !scope ? '<button type="button" class="action" data-tip1-cutoff>Ver corte disponible</button>' : view.reason === 'range' ? '<button type="button" class="action" data-tip1-reset>Restablecer rango del corte</button>' : '') + '</div></section>';
@@ -162,7 +162,7 @@ function tipificationsMarkupV1(view, state) {
   const maxRanking = Math.max(1, ...view.ranking.map(row => row.observedCount));
   const ranking = view.ranking.slice(0, 10).map(row => '<div class="tip1-bar-row"><span class="tip1-bar-label">' + safe(row.kind === 'no_resuelto' ? 'Código sin nombre · ' + row.id : row.name) + '</span><div class="tip1-track" aria-hidden="true"><span style="width:' + Math.min(100, row.observedCount / maxRanking * 100) + '%"></span></div><strong>' + safe(row.count === null ? number(row.observedCount) + ' obs. · N/D total' : number(row.count)) + '</strong></div>').join('');
   const maxDaily = Math.max(1, ...view.daily.map(item => finite(item.observedCount) ? item.observedCount : 0));
-  const categories = view.ranking.slice();
+  const categories = [...new Map((view.comparison ? [...view.comparison.left.ranking,...view.comparison.right.ranking] : view.ranking).map(row=>[row.id,row])).values()];
   if (state.category && !categories.some(row => row.id === state.category)) {
     categories.push({id: state.category, name: state.category});
   }
@@ -174,11 +174,32 @@ function tipificationsMarkupV1(view, state) {
     const label = date(item.date) + ' · ' + value;
     return '<span tabindex="0" class="tip1-column" aria-label="' + safe(label) + '" title="' + safe(label) + '"><small>' + safe(value) + '</small><i style="height:' + height + '%"></i><b>' + safe(item.date.slice(8)) + '</b></span>';
   }).join('') + '</div>';
+  let dailyChart = '<div class="card"><h3>Observaciones diarias</h3><p class="tip1-muted">Consultas independientes de cada día.</p>'+daily+'</div>';
+  if (view.comparison) {
+    const {left,right,label,start,end,clipped}=view.comparison;
+    const names=[scope.monthLabel,label];
+    const colors=['#087e70','#6762ba'];
+    const series=[left.daily,right.daily];
+    const peak=Math.max(1,...series.flat().map(point=>point.observedCount || 0));
+    const legend=names.map((name,i)=>'<span><i style="background:'+colors[i]+'"></i>'+safe(name)+'</span>').join('');
+    const groups=left.daily.map((point,index)=>{
+      const bars=series.map((points,i)=>{
+        const item=points[index];
+        const value=finite(item?.count)?number(item.count):finite(item?.observedCount)?number(item.observedCount)+' obs.':'N/D';
+        const caption=names[i]+' · Día '+point.date.slice(8)+' · '+value;
+        return '<span class="tip-pair-bar" tabindex="0" title="'+safe(caption)+'" aria-label="'+safe(caption)+'"><small>'+safe(value)+'</small><i style="background:'+colors[i]+';height:'+100*(item?.observedCount || 0)/peak+'%"></i></span>';
+      }).join('');
+      return '<div class="tip-pair-day">'+bars+'<b>'+point.date.slice(8)+'</b></div>';
+    }).join('');
+    dailyChart='<div class="card"><h3>Comparación diaria</h3><p>Días '+start+' al '+end+' de ambos meses.'+
+      (clipped?' El último día corresponde al corte común disponible.':'')+
+      '</p>'+picker+'<div class="tip-pair-legend">'+legend+'</div><div class="tip-pair-chart" role="group" aria-label="Conteos por día del mes">'+groups+'</div><small>N/D indica un día sin datos. «obs.» identifica un conteo parcial.</small></div>';
+  }
   const distributionNote = view.sourceKey === 'thor' ? 'Thor muestra la distribución de output.support_item sin desglose de canal. El conteo de esta distribución no equivale a conversaciones únicas. Los porcentajes describen solo la distribución clasificada del filtro; la cobertura de conversaciones se presenta por separado.' : 'Genesys muestra los códigos de cierre devueltos por la fuente, desglosados por canal y cola. Cierres ACW cuenta tramos con trabajo posterior a la atención; tramos manejados y tiempos conservan sus métricas independientes. Los porcentajes usan la suma completa de las filas del filtro; si falta un conteo, se muestran N/D.';
   const reconciliation = view.source.reconciliation || {};
   const reconciliationText = finite(reconciliation.observedMtd) && finite(reconciliation.observedDaily) ? 'Conciliación de la fuente sin filtros: acumulado mensual observado ' + number(reconciliation.observedMtd) + '; suma diaria observada ' + number(reconciliation.observedDaily) + '; diferencia diaria − mensual ' + (finite(reconciliation.difference) && reconciliation.difference > 0 ? '+' : '') + number(reconciliation.difference) + '. ' + (reconciliation.reconciled === true ? 'Conciliado.' : 'No conciliado; se conservan ambos resultados sin ajustar.') : 'Conciliación entre acumulado mensual y días: N/D.';
   const difference = view.sourceKey === 'thor' && finite(view.distributionDifference) ? '<p>Diferencia entre el conteo de distribución del filtro y las conversaciones etiquetadas: <strong>' + safe((view.distributionDifference > 0 ? '+' : '') + number(view.distributionDifference)) + '</strong>. Son medidas de distinto alcance; no se fuerza su igualdad.</p>' : '';
-  return opening + filters + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div><div class="card"><h3>Observaciones diarias</h3><p class="tip1-muted">Consultas independientes de cada día. Se muestran los datos observados aunque no concilien con el acumulado mensual.</p>' + daily + '</div></div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality"><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
+  return opening + filters + (view.comparison ? dailyChart : '') + comparison + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div>' + (view.comparison ? '' : dailyChart) + '</div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality"><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
 }
 
 function tipificationsTableV1(view, query) {
@@ -292,6 +313,7 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}
   .cuts-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.cuts-summary>div{border-left:3px solid var(--ui1-border,#788a99);padding:4px 10px}.cuts-summary small,.cuts-summary strong{display:block}.cuts-summary strong{font-variant-numeric:tabular-nums;font-size:clamp(16px,3vw,27px)}#equivalent-cuts select{max-width:100%;padding:6px}#equivalent-cuts td{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:560px){.cuts-summary{gap:3px}.cuts-summary>div{padding:2px 5px}.cuts-summary small{font-size:10px}}
   .tip1-columns{display:flex;gap:5px;overflow:auto;padding:24px 2px 30px}.tip1-column{height:130px;min-width:38px;flex:1;position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-bottom:1px solid currentColor}.tip1-column i{background:var(--ui1-accent,#087e60);width:65%;border-radius:3px 3px 0 0;flex-shrink:0}.tip1-column b{position:absolute;top:100%;font-size:11px}.tip1-column small{font-size:10px;white-space:nowrap}.tip1-charts select{display:block;max-width:100%;margin:5px 0}
+  .tip-pair-legend{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}.tip-pair-legend i{display:inline-block;width:13px;height:10px;margin-right:6px}.tip-pair-chart{display:flex;gap:10px;overflow:auto;padding:20px 0 32px}.tip-pair-day{flex:1;min-width:92px;display:flex;gap:3px;position:relative;border-bottom:1px solid currentColor}.tip-pair-day b{position:absolute;top:100%;text-align:center;width:100%}.tip-pair-bar{height:135px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.tip-pair-bar i{width:72%;flex-shrink:0}.tip-pair-bar small{white-space:nowrap;font-size:11px}
   @media print{.tip1-sources,.tip1-filters,.tip1-search,.tip1-month-card select{display:none}.tip1-charts{grid-template-columns:1fr 1fr}.tip1-table-scroll{max-height:none;overflow:visible}.tip1-table-scroll thead th{position:static}.tip1-quality{break-inside:auto}}
   `;
   document.head.append(style);
@@ -318,8 +340,18 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
     state.compare = other?.key || '';
     if (other && selectedSnapshot) {
       const otherSnapshot = other.key===currentSnapshot?.period?.from?.slice(0,7)?currentSnapshot:historySnapshots[other.key];
-      const filters = {...state,from:'',to:'',category:''};
-      currentView.comparison = {left:tipificationsViewV1(selectedSnapshot,filters,'annual'),right:tipificationsViewV1(otherSnapshot,filters,'annual'),label:other.label};
+      if (currentView.available) {
+        const leftKey=scope.monthKey, rightKey=other.key;
+        const start=currentView.from.slice(8);
+        const requestedEnd=currentView.to.slice(8), cutoff=otherSnapshot.period.to.slice(8);
+        const end=requestedEnd < cutoff ? requestedEnd : cutoff;
+        if (start > end) currentView.comparisonMessage='El mes de comparación tiene datos hasta el día '+cutoff+'. Elige una fecha inicial anterior o igual a ese día.';
+        else {
+          const range=(snapshot,key)=>tipificationsViewV1(snapshot,{...state,from:key+'-'+start,to:key+'-'+end,useDaily:true},'annual');
+          currentView.comparison={left:range(selectedSnapshot,leftKey),right:range(otherSnapshot,rightKey),label:other.label,
+            start,end,clipped:end!==requestedEnd};
+        }
+      }
     }
     host.innerHTML = tipificationsMarkupV1(currentView, state);
     host.querySelectorAll('[data-tip1-source]').forEach(control => control.addEventListener('click', () => {selectedSource = control.dataset.tip1Source; show(PAGE);}));

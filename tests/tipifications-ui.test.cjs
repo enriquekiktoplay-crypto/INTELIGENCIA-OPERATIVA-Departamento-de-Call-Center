@@ -213,7 +213,7 @@ test('navigation restores coherent filters by source and month through November,
   context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');assert.equal(nodes.get('tip1-channel').value,'voice');
   context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-12');
   change('tip1-month','2026-11');assert.equal(context.period.value,'annual');assert.equal(nodes.get('tip1-from').value,'2026-11-05');
-  change('tip1-compare','2026-12');assert.ok(nodes.get('content').innerHTML.includes('Comparación mensual'));
+  change('tip1-compare','2026-12');assert.ok(nodes.get('content').innerHTML.includes('El mes de comparación tiene datos hasta el día 03'));
   context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');
   context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-11');
   assert.equal(nodes.get('tip1-from').value,'2026-11-05');
@@ -255,4 +255,25 @@ test('archived daily rows preserve source filters, missing dates and a separate 
   data.thor.dailyPack = {version:1,labels:[['consulta']],days:[{date:'2026-12-01',status:'ok',rows:[[0,9,1]],totals:{eligibleConversations:10,taggedConversations:9}}]};
   const thor = view(data,state({source:'thor',to:'2026-12-01'}),'annual');
   assert.equal(thor.count,9); assert.equal(thor.coveragePct,90); assert.equal(thor.rows[0].transferred,1);
+});
+
+test('November and December compare days 1–8 on one scale and follow date and channel changes',()=>{
+  const nov=novemberFixture(),dec=fixture();
+  dec.period.to=dec.date='2026-12-08';
+  for(let day=4;day<=8;day++){
+    const report=copy(dec.genesys.daily[0]);report.date='2026-12-0'+day;
+    dec.genesys.daily.push(report);
+  }
+  const {context,nodes}=navigationFixture(dec,{'2026-11':nov});
+  const change=(id,value)=>{const el=nodes.get(id);el.value=value;el.listeners.change();};
+  context.period.value='Noviembre';context.show('Tipificaciones');
+  change('tip1-compare','2026-12');change('tip1-to','2026-11-08');
+  const html=()=>nodes.get('content').innerHTML;
+  assert.equal((html().match(/class="tip-pair-bar"/g)||[]).length,16);
+  assert.ok(html().includes('01/11/2026 – 08/11/2026') && html().includes('01/12/2026 – 08/12/2026'));
+  assert.ok(html().includes('Diciembre 2026 · Día 03 · 5'));
+  change('tip1-channel','voice');assert.ok(html().includes('Diciembre 2026 · Día 03 · 0'));
+  change('tip1-from','2026-11-05');
+  assert.equal((html().match(/class="tip-pair-bar"/g)||[]).length,8);
+  change('tip1-compare','');assert.ok(!html().includes('tip-pair-bar'));
 });
