@@ -118,8 +118,8 @@ function installDashboardUpdateV2(snapshot, revisionData) {
     const outcomes = {};
     for(const key of ['resolvedByVirtualAgent','resolvedConfirmed','resolvedUnconfirmed','transferred','failedByVirtualAgent','noNeed','abandoned','outcomesTotal'])outcomes[key]=strictSum(rows.map(r=>r.outcomes[key]));
     outcomes.decisionDenominator=strictSum(rows.map(r=>r.outcomes.decisionDenominator));
-    outcomes.confirmedRatePct=outcomes.decisionDenominator>0?100*outcomes.resolvedConfirmed/outcomes.decisionDenominator:null;
-    outcomes.autoResolutionPct=outcomes.decisionDenominator>0?100*outcomes.resolvedByVirtualAgent/outcomes.decisionDenominator:null;
+    outcomes.confirmedRatePct=outcomes.decisionDenominator>0 && finite(outcomes.resolvedConfirmed)!==null?100*outcomes.resolvedConfirmed/outcomes.decisionDenominator:null;
+    outcomes.autoResolutionPct=outcomes.decisionDenominator>0 && finite(outcomes.resolvedByVirtualAgent)!==null?100*outcomes.resolvedByVirtualAgent/outcomes.decisionDenominator:null;
     const volume={};
     for(const key of ['conversations','productionConversations','previewConversations','whatsappConversations'])volume[key]=strictSum(rows.map(r=>r.volume[key]));
     return {label:'Acumulado de períodos disponibles',outcomes,volume};
@@ -189,9 +189,23 @@ function installDashboardUpdateV2(snapshot, revisionData) {
       return '<div class="thorv2-bars" role="group" aria-label="'+esc(label)+'">'+rows.map(([name,value])=>'<div class="thorv2-bar"><span>'+esc(name)+'</span><div class="thorv2-track">'+(value===null?'':'<span style="width:'+Math.min(100,value/max*100)+'%"></span>')+'</div><strong>'+esc(fmt(value))+'</strong></div>').join('')+'</div>';
     };
     const hour=pairs(t.hour),cities=pairs(t.cities),motives=pairs(t.motives),transfers=pairs(t.transfers);
+    function hourlyChart(rows) {
+      const values = new Map(rows);
+      const hours = Array.from({length:24}, (_,i)=>String(i).padStart(2,'0')+':00');
+      const known = hours.map(h=>values.get(h)).filter(v=>finite(v)!==null);
+      const peak = known.length ? Math.max(...known) : null;
+      const bars = hours.map((h,i)=>{
+        const n = finite(values.get(h)), height = n===null ? 0 : 85*n/Math.max(peak||0,1);
+        const x = 34+i*20;
+        const mark = n===null ? '<text x="'+x+'" y="98" text-anchor="middle" fill="currentColor">–</text>' : '<rect x="'+(x-7)+'" y="'+(103-height)+'" width="14" height="'+Math.max(height,1)+'" rx="2" fill="var(--ui1-accent,#087e60)"/>';
+        return '<g><title>'+h+' · '+fmt(n)+'</title>'+mark+'</g>'+((i%3===0||i===23)?'<text x="'+x+'" y="120" text-anchor="middle" fill="currentColor">'+h.slice(0,2)+'</text>':'');
+      }).join('');
+      const peakHours = hours.filter(h=>peak!==null && values.get(h)===peak);
+      return '<p>'+ (peak>0?'Máximo observado · <strong>'+fmt(peak)+'</strong> conversaciones a las '+peakHours.join(', '):'Sin pico de actividad observado')+'</p><svg role="img" aria-label="Conversaciones por hora, de 0 a 23 horas" viewBox="0 0 520 126" style="width:100%;font-size:11px"><path d="M22 103H506" fill="none" stroke="currentColor" opacity=".3"/>'+bars+'</svg><details><summary>Ver valores por hora</summary>'+dataTable(['Hora de Venezuela','Conversaciones'],hours.map(h=>[h,fmt(values.get(h))]))+'</details>';
+    }
     const sections=[];
     const empty=()=>'<div class="thorv2-empty"><strong>N/D</strong>'+info('Sin registros disponibles para este desglose en el período. No equivale a cero.')+'</div>';
-    sections.push(box('Conversaciones por hora',hour.length?plot(hour,'Conversaciones por hora de Venezuela')+info('Acumulado del período por hora local de Venezuela; no equivale a clientes únicos.'):empty()));
+    sections.push(box('Conversaciones por hora',hour.length?hourlyChart(hour)+info('Acumulado del período por hora local de Venezuela; no equivale a clientes únicos.'):empty()));
     sections.push(box('Ciudades · cobertura '+pct(t.cityCoverage),cities.length?plot(cities,'Registros por ciudad')+info('Ciudades identificadas por la fuente, con la cobertura indicada; no representa la cartera de clientes.'):empty()));
     sections.push(box('Motivos de soporte',motives.length?dataTable(['Motivo','Registros'],motives.map(([name,value])=>[name,fmt(value)])):empty()));
     sections.push(box('Transferencias por destino',transfers.length?dataTable(['Destino','Transferencias'],transfers.map(([name,value])=>[name,fmt(value)])):empty()));

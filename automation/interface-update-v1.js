@@ -43,6 +43,14 @@ function installInterfaceUpdateV1(snapshot) {
   @media(max-width:900px){aside.ui1-aside{position:fixed;inset:0 auto 0 0;width:278px;max-width:85vw;transform:translateX(-100%);transition:transform .18s ease;height:100dvh;visibility:hidden;padding-top:26px}.ui1-menu-open aside.ui1-aside{transform:none;visibility:visible}.ui1-menu-open{overflow:hidden}.ui1-menu-open .ui1-scrim{display:block;position:fixed;inset:0;z-index:60;border:0;background:#071526a8;width:100%;height:100%}#ui1-menu-button{display:inline-flex;flex:none}#ui1-menu-close{display:block}main.ui1-main{margin:0;padding:0 20px 24px}.ui1-header{position:relative;padding-top:20px;gap:12px}.ui1-header>div:first-of-type{flex:1}.ui1-header>div:last-of-type{flex-basis:100%}.ui1-header h2{font-size:23px}.ui1-header .ui1-menu-toggle{order:-1}.ui1-skip{left:10px}.ui1-header>div:last-of-type{gap:7px!important}html{scroll-padding-top:16px}}
   @media(max-width:600px){body{font-size:13px}main.ui1-main{padding:0 14px 20px}.ui1-header{padding-top:16px;margin-bottom:16px}.ui1-header h2{font-size:21px}.ui1-header small{font-size:9px;letter-spacing:.8px}.ui1-statusbar{font-size:10px;gap:5px}.ui1-header select{max-width:100%;flex:1}.ui1-header label[for=period]{width:100%}.ui1-header .action{font-size:11px;padding:9px}.ui1-header #themeToggle{max-width:126px}.card{padding:16px}.kpi{padding:14px}.kpi strong{font-size:24px}#execKpis61>div[style*="display:grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}#execKpis61>div[style*="display:grid"]>div{padding:12px!important}#execKpis61 strong{font-size:22px!important}#execKpis61 small{font-size:10px!important}.ui1-contents{flex-wrap:wrap;gap:7px}.ui1-contents select{max-width:none;flex-basis:100%}.ui1-empty{padding:23px!important}.ui1-table-tools{gap:8px}.ui1-table-tools label{max-width:none}.ui1-table-scroll{max-height:420px}.ui1-table-count{font-size:10px}.ui1-report-archive{padding:13px}.barrow{grid-template-columns:minmax(0,1fr) 76px;gap:6px}.barrow>:first-child{grid-column:1/-1}.barrow>.track{grid-column:1}.ui1-filters label{min-width:min(100%,135px)!important}.ui1-header .ui1-subtitle{font-size:11px}.period51{padding:0}}
   @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
+
+  .ui1-period-scope{font-size:12px;color:var(--ui1-text);border-right:1px solid var(--ui1-border);padding-right:10px}
+  .ui1-table-scroll td,.ui1-table-scroll th{font-variant-numeric:tabular-nums}
+  .ui1-table-scroll .ui1-number{white-space:nowrap;text-align:right}
+  .ui1-table-scroll .ui1-missing{color:var(--ui1-muted);font-style:italic}
+  .ui1-table-scroll:focus-visible{outline:3px solid var(--ui1-accent);outline-offset:2px}
+  .ui1-header .ui1-statusbar{line-height:1.5;flex-wrap:wrap}
+  @media(max-width:650px){.ui1-period-scope{font-size:11px}.ui1-table-wide tr>:first-child{max-width:36vw;min-width:72px}.ui1-table-scroll td,.ui1-table-scroll th{padding:9px 8px}}
   @media print{aside.ui1-aside,.ui1-scrim,#ui1-menu-button,#ui1-menu-close,.ui1-nav-search,.ui1-contents,.ui1-table-tools,.ui1-table-hint,.ui1-skip,.ui1-header .action,.ui1-header select,.ui1-header label[for=period]{display:none!important}main.ui1-main{margin:0;padding:0;max-width:none}.ui1-header{position:static;background:white;color:#183048;backdrop-filter:none;padding-top:0}.ui1-table-scroll,.rankScroll40{max-height:none!important;overflow:visible!important;border:0}.ui1-table-wide{min-width:0}.ui1-table-scroll th,.ui1-table-wide tr>:first-child{position:static!important}.ui1-report-archive{padding:0;border:0}.ui1-report-archive>summary{font-size:15px}.card{box-shadow:none}.ui1-menu-open{overflow:visible}html,html[data-theme=dark]{--ui1-surface:white;--ui1-soft:#f4f7fa;--ui1-text:#183048;--ui1-muted:#536b80;--ui1-border:#dce5ed;--card:white}.ui1-table-print-note:not(:empty){display:block;font-size:10px;margin:4px 0 8px}details{break-inside:auto}.ui1-table-scroll table{font-size:10px}}
   `;
   document.head.append(style);
@@ -151,10 +159,12 @@ function installInterfaceUpdateV1(snapshot) {
   const title = document.getElementById('title');title.tabIndex = -1;
   const subtitle = node('p', 'ui1-subtitle');title.after(subtitle);
   const status = node('div', 'ui1-statusbar');subtitle.after(status);
+  const visiblePeriod = node('strong', 'ui1-period-scope');
+  status.append(visiblePeriod);
   const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(snapshot?.date || '') ? snapshot.date : null;
   if (cutoff) {
     const cutoffLabel = cutoff.slice(8) + '/' + cutoff.slice(5,7) + '/' + cutoff.slice(0,4);
-    status.append(node('span', '', 'Corte operativo · ' + cutoffLabel));
+    status.append(node('span', '', 'Último corte operativo · ' + cutoffLabel));
     try {
       const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Caracas',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
       const get = part => parts.find(x => x.type === part).value;
@@ -220,7 +230,15 @@ function installInterfaceUpdateV1(snapshot) {
     const seen = new Set();original.forEach(el => {const text = el.textContent?.trim();if (text && !seen.has(text)) {seen.add(text);detail.append(el);}});card.append(detail);host.replaceChildren(card);
   }
 
+  const tableSizes = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const wrap = target.closest('.ui1-table-scroll');
+      const hint = wrap?.nextElementSibling;
+      if (hint?.classList.contains('ui1-table-hint')) hint.hidden = wrap.scrollWidth <= wrap.clientWidth + 1;
+    }
+  });
   function decorateTables() {
+    tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
       if (table.closest('#ui1-empty-state')) return;
@@ -230,7 +248,11 @@ function installInterfaceUpdateV1(snapshot) {
       wrap.classList.add('ui1-table-scroll');
       const heading = table.closest('.card,section,details')?.querySelector('h3,h4,summary')?.textContent?.trim() || 'Tabla ' + (idx + 1);
       wrap.setAttribute('role','region');wrap.setAttribute('aria-label', heading + ' · tabla desplazable');wrap.tabIndex = 0;
-      table.querySelectorAll('th').forEach(th => th.setAttribute('scope','col'));
+      for (const row of table.rows) {
+        for (const cell of row.cells) {
+          if (cell.tagName === 'TH' && !cell.hasAttribute('scope')) cell.scope = row === table.rows[0] || row.parentElement === table.tHead ? 'col' : 'row';
+        }
+      }
       const count = table.rows[0]?.cells.length || 0;
       if (count > 5) table.classList.add('ui1-table-wide');
       if (!table.dataset.ui1Decorated) {
@@ -239,8 +261,11 @@ function installInterfaceUpdateV1(snapshot) {
           const numeric=sample.length && sample.filter(t => /^(?:N\/D|—|–|[-+−]?[\d$€]|USD\s*\d)/.test(t)).length/sample.length >= .7;
           if (numeric) Array.from(table.rows).forEach(row => row.cells[c]?.classList.add('ui1-number'));
         }
+        for (const row of rows) for (const cell of row.cells) {
+          if (/^(N\/D|—)$/.test(cell.textContent.trim())) cell.classList.add('ui1-missing');
+        }
         table.dataset.ui1Decorated='true';
-        if (rows.length >= 12) {
+        if (rows.length >= 12 && !table.closest('#tip1-table-host')) {
           const key=[currentPage,periodControl.value,heading,idx].join('|');
           const tools=node('div','ui1-table-tools');const label=node('label');
           const input=node('input');input.type='search';input.id='ui1-table-search-'+idx;input.placeholder='Buscar en filas mostradas…';input.setAttribute('aria-label','Buscar en filas mostradas de '+heading);input.value=queries.get(key)||'';
@@ -254,6 +279,10 @@ function installInterfaceUpdateV1(snapshot) {
       }
       if (count > 5 && !wrap.nextElementSibling?.classList.contains('ui1-table-hint')) {
         const hint=node('p','ui1-table-hint','Desplaza la tabla para consultar todas las columnas.');wrap.after(hint);
+      }
+      if (count > 5) {
+        tableSizes.observe(wrap);
+        tableSizes.observe(table);
       }
     });
   }
@@ -285,6 +314,7 @@ function installInterfaceUpdateV1(snapshot) {
     scheduled=false;
     const page=currentPage === 'Personal de Soporte'?'Personal':currentPage;
     buttons.forEach(b=>{const active=(b.dataset.ui1Label||buttonLabel(b))===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    visiblePeriod.textContent = ownScope[currentPage] ? 'Período propio de la sección' : (periodControl.options[periodControl.selectedIndex]?.textContent || '');
     subtitle.textContent=descriptions[currentPage]||'';
     periodControl.disabled=Boolean(ownScope[currentPage]);
     periodControl.title=ownScope[currentPage]||'Seleccionar período de los reportes';
