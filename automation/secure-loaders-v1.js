@@ -49,5 +49,15 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical()]);
+  await Promise.all([current(),historical(),loadEquivalentCuts(key)]);
+}
+
+async function loadEquivalentCuts(key) {
+  if (!daily65 || daily65.equivalentCuts?.cutoff === daily65.date) return;
+  try {
+    const response = await fetch(new URL('equivalent-cuts.enc.json', location.href), {cache:'no-store', signal:AbortSignal.timeout(10000)});
+    if (!response.ok) return;
+    const data = await decryptOperationalEnvelopeV1(await response.json(), key);
+    if (data.kind === 'equivalent-cuts' && data.cutoff === daily65.date) daily65.equivalentCuts = data;
+  } catch { /* This optional comparison has independent coverage. */ }
 }

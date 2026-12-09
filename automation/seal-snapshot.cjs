@@ -15,7 +15,13 @@ const html=fs.readFileSync(index,'utf8');
 const config=JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)?.[1]||'null');
 if(!config?.publicKey)throw new Error('Dashboard public key not found');
 const snapshot=JSON.parse(fs.readFileSync(input,'utf8'));
-if(snapshot.kind==='daily-presence'){
+if(snapshot.equivalentCuts){
+  require('./equivalent-cuts.cjs').validate(snapshot.equivalentCuts);
+  if(snapshot.date!==snapshot.equivalentCuts.cutoff)throw Error('Corte comparativo incompatible');
+}
+if(snapshot.kind==='equivalent-cuts'){
+  require('./equivalent-cuts.cjs').validate(snapshot);
+}else if(snapshot.kind==='daily-presence'){
   require('./daily-presence.cjs').validate(snapshot);
 }else if(snapshot.kind==='tipifications'){
   require('./tipifications-data-v1.js').validateTipificationsV1(snapshot);

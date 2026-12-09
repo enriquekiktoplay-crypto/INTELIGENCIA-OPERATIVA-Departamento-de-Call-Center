@@ -54,7 +54,7 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const daily = expectedDates.map(date => {
     const reports = dailyReports.filter(report => day(report.date) === date);
     const report = reports.length === 1 ? reports[0] : null;
-    const rows = reportRows(report);
+    const rows = reportRows(report).filter(row => !filters?.category || row.id === filters.category);
     return {date, present: Boolean(report), count: report ? countFor(rows, report) : null, observedCount: report ? observed(rows, 'count') : null, missingCountRows: rows.filter(row => !finite(row.count)).length, report};
   });
   const selectedReports = fullPeriod ? (source.mtd ? [source.mtd] : []) : daily.filter(item => item.present).map(item => item.report);
@@ -129,12 +129,23 @@ function tipificationsMarkupV1(view, state) {
   const maxRanking = Math.max(1, ...view.ranking.map(row => row.observedCount));
   const ranking = view.ranking.slice(0, 10).map(row => '<div class="tip1-bar-row"><span class="tip1-bar-label">' + safe(row.kind === 'no_resuelto' ? 'Código sin nombre · ' + row.id : row.name) + '</span><div class="tip1-track" aria-hidden="true"><span style="width:' + Math.min(100, row.observedCount / maxRanking * 100) + '%"></span></div><strong>' + safe(row.count === null ? number(row.observedCount) + ' obs. · N/D total' : number(row.count)) + '</strong></div>').join('');
   const maxDaily = Math.max(1, ...view.daily.map(item => finite(item.observedCount) ? item.observedCount : 0));
-  const daily = view.daily.map(item => '<div class="tip1-bar-row tip1-day"><span class="tip1-bar-label">' + safe(date(item.date)) + '</span><div class="tip1-track" aria-hidden="true">' + (finite(item.observedCount) ? '<span style="width:' + Math.min(100, item.observedCount / maxDaily * 100) + '%"></span>' : '') + '</div><strong>' + safe(item.count === null ? (finite(item.observedCount) ? number(item.observedCount) + ' obs. · N/D total' : 'N/D') : number(item.count)) + '</strong></div>').join('');
+  const categories = view.ranking.slice();
+  if (state.category && !categories.some(row => row.id === state.category)) {
+    categories.push({id: state.category, name: state.category});
+  }
+  const picker = '<label>Tipificación de la tendencia<select id="tip1-category">' +
+    option('', 'Todas', state.category || '') + categories.map(row => option(row.id, row.name, state.category)).join('') + '</select></label>';
+  const daily = picker + '<div class="tip1-columns">' + view.daily.map(item => {
+    const value = item.count === null ? (finite(item.observedCount) ? number(item.observedCount) + ' obs. · N/D total' : 'N/D') : number(item.count);
+    const height = finite(item.observedCount) ? Math.max(0, item.observedCount * 100 / maxDaily) : 0;
+    const label = date(item.date) + ' · ' + value;
+    return '<span tabindex="0" class="tip1-column" aria-label="' + safe(label) + '" title="' + safe(label) + '"><small>' + safe(value) + '</small><i style="height:' + height + '%"></i><b>' + safe(item.date.slice(8)) + '</b></span>';
+  }).join('') + '</div>';
   const distributionNote = view.sourceKey === 'thor' ? 'Thor muestra la distribución de output.support_item sin desglose de canal. El conteo de esta distribución no equivale a conversaciones únicas. Los porcentajes describen solo la distribución clasificada del filtro; la cobertura de conversaciones se presenta por separado.' : 'Genesys muestra los códigos de cierre devueltos por la fuente, desglosados por canal y cola. Cierres ACW cuenta tramos con trabajo posterior a la atención; tramos manejados y tiempos conservan sus métricas independientes. Los porcentajes usan la suma completa de las filas del filtro; si falta un conteo, se muestran N/D.';
   const reconciliation = view.source.reconciliation || {};
   const reconciliationText = finite(reconciliation.observedMtd) && finite(reconciliation.observedDaily) ? 'Conciliación de la fuente sin filtros: acumulado mensual observado ' + number(reconciliation.observedMtd) + '; suma diaria observada ' + number(reconciliation.observedDaily) + '; diferencia diaria − mensual ' + (finite(reconciliation.difference) && reconciliation.difference > 0 ? '+' : '') + number(reconciliation.difference) + '. ' + (reconciliation.reconciled === true ? 'Conciliado.' : 'No conciliado; se conservan ambos resultados sin ajustar.') : 'Conciliación entre acumulado mensual y días: N/D.';
   const difference = view.sourceKey === 'thor' && finite(view.distributionDifference) ? '<p>Diferencia entre el conteo de distribución del filtro y las conversaciones etiquetadas: <strong>' + safe((view.distributionDifference > 0 ? '+' : '') + number(view.distributionDifference)) + '</strong>. Son medidas de distinto alcance; no se fuerza su igualdad.</p>' : '';
-  return opening + filters + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div><div class="card"><h3>Observaciones diarias</h3><p class="tip1-muted">Consultas independientes de cada día. Se muestran los datos observados aunque no concilien con el acumulado mensual.</p>' + daily + '</div></div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality" open><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
+  return opening + filters + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div><div class="card"><h3>Observaciones diarias</h3><p class="tip1-muted">Consultas independientes de cada día. Se muestran los datos observados aunque no concilien con el acumulado mensual.</p>' + daily + '</div></div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality"><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
 }
 
 function tipificationsTableV1(view, query) {
@@ -155,7 +166,75 @@ function tipificationsTableV1(view, query) {
   return {count: rows.length, total: view.rows.length, html: rows.length ? '<div class="tablewrap tip1-table-scroll" role="region" aria-label="Detalle de tipificaciones" tabindex="0"><table data-ui1-decorated="true"><thead><tr>' + headers.map(header => '<th scope="col">' + safe(header) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table></div>' : '<p class="tip1-empty" role="status">' + (q ? 'No hay filas que coincidan con la búsqueda.' : 'No hay filas disponibles para este filtro.') + '</p>'};
 }
 
-function installTipificationsV1(currentSnapshot, historySnapshots) {
+function equivalentCutsPanel(host, cuts, current, history, choice) {
+  const section = document.createElement('section');
+  section.className = 'card';
+  section.id = 'equivalent-cuts';
+  host.prepend(section);
+  const heading = document.createElement('h3');
+  heading.textContent = 'Comparar con el mismo corte del mes anterior';
+  section.append(heading);
+  if (!cuts) {
+    section.append('N/D · Comparación diaria pendiente para este corte.');
+    return;
+  }
+  const months = [cuts.months['11'], cuts.months['12']];
+  const names = ['Noviembre','Diciembre'];
+  const nf = new Intl.NumberFormat('es-VE', {maximumFractionDigits: 1});
+  const format = n => Number.isFinite(n) ? nf.format(n) : 'N/D';
+  const options = {thor:'Conversaciones de Thor',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'};
+  const label = document.createElement('label'), picker = document.createElement('select');
+  label.textContent = 'Indicador ';
+  for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
+  picker.value = choice.metric;
+  label.append(picker);
+  section.append(label);
+  const chart = document.createElement('div');
+  section.append(chart);
+  const strictSum = values => values.length && values.every(Number.isFinite) ? values.reduce((a,b)=>a+b,0) : null;
+  function series(month, index) {
+    const tips = index ? current : history?.['2026-11'];
+    return month.days.map(day => {
+      if (choice.metric !== 'payment') return day[choice.metric];
+      const rows = tips?.genesys?.daily?.find(item => item.date === day.date)?.rows;
+      if (!Array.isArray(rows)) return null;
+      const matches = rows.filter(row => row.name === 'Pago previamente procesado');
+      return matches.length ? strictSum(matches.map(row => row.count)) : 0;
+    });
+  }
+  function draw() {
+    const values = months.map(series), size = values[0].length;
+    const x = i => 48 + 530 * i / Math.max(1,size-1);
+    const max = Math.max(1,...values.flat().filter(Number.isFinite));
+    const y = v => 150 - 121 * v / max;
+    const colors = ['#428bc1','#129879'];
+    const lines = values.map((points,k) => {
+      let active = false, path = '', dots = '';
+      points.forEach((v,i) => {
+        if (!Number.isFinite(v)) { active=false; return; }
+        path += (active?' L':' M') + x(i) + ' ' + y(v); active=true;
+        dots += '<circle cx="'+x(i)+'" cy="'+y(v)+'" r="3" fill="'+colors[k]+'"><title>'+names[k]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
+      });
+      return '<path d="'+path+'" fill="none" stroke="'+colors[k]+'" stroke-width="3" '+(k?'':'stroke-dasharray="6 3"')+'/>'+dots;
+    }).join('');
+    const delta = (before,after,rate) => !Number.isFinite(before)||!Number.isFinite(after)||(!rate&&before===0) ? 'N/D' : format(rate?after-before:100*(after-before)/before)+(rate?' pp':' %');
+    const row = (name,nums,rate=false) => '<tr><th>'+name+'</th>'+nums.map(n=>'<td>'+format(n)+(rate&&Number.isFinite(n)?' %':'')+'</td>').join('')+'<td>'+format(nums.every(Number.isFinite)?nums[1]-nums[0]:null)+(rate&&nums.every(Number.isFinite)?' pp':'')+'</td><td>'+delta(...nums,rate)+'</td></tr>';
+    const totals = values.map(strictSum);
+    let rows = row(options[choice.metric]+' · suma diaria',totals);
+    if (['message','voice'].includes(choice.metric)) {
+      for (const [key,text] of [['sla','SLA'],['abandonment','Abandono / ofrecidas']]) rows += row(text,months.map(m=>m.support[choice.metric][key]),true);
+    }
+    const ticks=[...new Set([1,5,size])].filter(n=>n<=size);
+    chart.innerHTML='<p>Días 1 al '+size+' de noviembre y diciembre de 2026 · hora de Caracas</p><p><b style="color:'+colors[0]+'">┄ Noviembre</b>　<b style="color:'+colors[1]+'">━ Diciembre</b></p><svg viewBox="0 0 600 180" role="img" aria-label="Comparación diaria por mes" style="width:100%;max-height:280px"><g fill="currentColor" font-size="11"><text x="2" y="32">'+format(max)+'</text><text x="26" y="151">0</text>'+ticks.map(n=>'<text x="'+x(n-1)+'" y="171" text-anchor="middle">'+n+'</text>').join('')+'</g><path d="M48 29V150H580" fill="none" stroke="currentColor" opacity=".3"/>'+(size>=5?'<path d="M'+x(4)+' 21V150" stroke="currentColor" stroke-dasharray="3 4"/><text x="'+x(4)+'" y="15" text-anchor="middle" font-size="10" fill="currentColor">Corte · día 5</text>':'')+lines+'</svg><div style="overflow:auto"><table><thead><tr><th>Indicador</th><th>Noviembre</th><th>Diciembre</th><th>Diferencia</th><th>Variación</th></tr></thead><tbody>'+rows+'</tbody></table></div><details><summary>Valores diarios</summary><table><tr><th>Día</th><th>Noviembre</th><th>Diciembre</th></tr>'+values[0].map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+format(v)+'</td><td>'+format(values[1][i])+'</td></tr>').join('')+'</table></details>';
+    const coverage=document.createElement('p');
+    coverage.textContent='Recontactos después de Thor · '+months.map((m,i)=>names[i]+' '+format(m.recontacts)+(m.recontacts===null&&m.customerReason?' ('+m.customerReason+')':'')).join(' · ');
+    chart.append(coverage);
+  }
+  picker.onchange=()=>{choice.metric=picker.value;draw();};
+  draw();
+}
+
+function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   'use strict';
   historySnapshots = historySnapshots || {};
   const host = document.getElementById('content'), menu = document.getElementById('nav');
@@ -163,13 +242,14 @@ function installTipificationsV1(currentSnapshot, historySnapshots) {
   const PAGE = 'Tipificaciones';
   let selectedSource = 'genesys', preferredMonth = null, selectedSnapshot = null, state;
   const filtersByScope = new Map();
-  const initialFilters = snapshot => ({source: selectedSource, from: snapshot?.period?.from?.slice(0, 10) || '', to: (snapshot?.period?.to || snapshot?.date || '').slice(0, 10), channel: 'all', queue: 'all', search: ''});
+  const initialFilters = snapshot => ({source: selectedSource, from: snapshot?.period?.from?.slice(0, 10) || '', to: (snapshot?.period?.to || snapshot?.date || '').slice(0, 10), channel: 'all', queue: 'all', search: '', category: ''});
   const style = document.createElement('style');
   style.id = 'tipifications-v1-style';
   style.textContent = `
   #tipifications-v1{color:var(--ui1-text,inherit)}.tip1-sources{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.tip1-sources .action{border:1px solid var(--ui1-border,#72899b55);background:var(--card);color:inherit;border-radius:8px;padding:10px 18px}.tip1-sources [aria-pressed=true]{background:var(--ui1-accent,#087e60);border-color:var(--ui1-accent,#087e60);color:#fff}.tip1-scope{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.tip1-scope strong{font-size:17px}.tip1-scope span,.tip1-muted{font-size:12px;color:var(--muted,#63748a);line-height:1.6}.tip1-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tip1-filters label,.tip1-search label{display:grid;gap:5px;font-size:12px;min-width:145px;flex:1}.tip1-filters input,.tip1-filters select,.tip1-search input{box-sizing:border-box;min-height:39px;max-width:100%;width:100%;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-filters .action{min-height:39px;margin:0}.tip1-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 20px}.tip1-kpi{display:flex;flex-direction:column;gap:7px;min-width:0}.tip1-kpi>span,.tip1-kpi small{font-size:11px;color:var(--muted,#63748a);line-height:1.5}.tip1-kpi strong{font-size:26px}.tip1-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tip1-charts>.card{min-width:0}.tip1-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(55px,max-content);gap:10px;align-items:center;margin:13px 0;font-size:12px}.tip1-bar-label{overflow-wrap:anywhere}.tip1-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;max-width:130px}.tip1-track{height:10px;border-radius:4px;overflow:hidden;background:var(--ui1-border,#72899b33)}.tip1-track>span{display:block;height:100%;border-radius:4px;background:var(--ui1-accent,#12a88a)}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(55px,max-content)}.tip1-search{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:0 0 14px}.tip1-search label{max-width:420px}.tip1-search>span{margin-left:auto;font-size:12px;color:var(--muted,#63748a)}.tip1-table-scroll{max-height:520px;overflow:auto;border:1px solid var(--ui1-border,#72899b55);border-radius:9px}.tip1-table-scroll table{width:100%;border-collapse:collapse;font-size:12px}.tip1-table-scroll th,.tip1-table-scroll td{padding:10px 12px;border-bottom:1px solid var(--ui1-border,#72899b55);vertical-align:top}.tip1-table-scroll th[scope=row]{font-weight:500;text-align:left;min-width:170px;max-width:300px;overflow-wrap:anywhere}.tip1-table-scroll thead th{background:var(--ui1-soft,var(--card));position:sticky;top:0;z-index:1}.tip1-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tip1-cell-note{display:block;font-size:10px;color:var(--muted,#63748a);margin-top:4px;overflow-wrap:anywhere}.tip1-quality summary{font-size:14px;font-weight:650;cursor:pointer}.tip1-quality p,.tip1-quality li{font-size:12px;line-height:1.65}.tip1-quality li+li{margin-top:7px}.tip1-empty{padding:22px;line-height:1.6}.tip1-shortcut{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.tip1-shortcut p{font-size:12px;margin:0;color:var(--muted,#63748a)}.tip1-shortcut .action{margin:0}
   .tip1-month-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.tip1-month-card label{display:grid;gap:5px;font-size:12px;min-width:210px}.tip1-month-card select{min-height:39px;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-month-card p{flex:1;min-width:min(100%,240px);margin:0}
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}
+  .tip1-columns{display:flex;gap:5px;overflow:auto;padding:24px 2px 30px}.tip1-column{height:130px;min-width:38px;flex:1;position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-bottom:1px solid currentColor}.tip1-column i{background:var(--ui1-accent,#087e60);width:65%;border-radius:3px 3px 0 0;flex-shrink:0}.tip1-column b{position:absolute;top:100%;font-size:11px}.tip1-column small{font-size:10px;white-space:nowrap}.tip1-charts select{display:block;max-width:100%;margin:5px 0}
   @media print{.tip1-sources,.tip1-filters,.tip1-search,.tip1-month-card select{display:none}.tip1-charts{grid-template-columns:1fr 1fr}.tip1-table-scroll{max-height:none;overflow:visible}.tip1-table-scroll thead th{position:static}.tip1-quality{break-inside:auto}}
   `;
   document.head.append(style);
@@ -203,7 +283,7 @@ function installTipificationsV1(currentSnapshot, historySnapshots) {
     });
     const cutoff = host.querySelector('[data-tip1-cutoff]');
     if (cutoff) cutoff.addEventListener('click', () => {period.value = currentView.month; show(PAGE);});
-    [['tip1-from','from'],['tip1-to','to'],['tip1-channel','channel'],['tip1-queue','queue']].forEach(([id, key]) => {
+    [['tip1-category','category'],['tip1-from','from'],['tip1-to','to'],['tip1-channel','channel'],['tip1-queue','queue']].forEach(([id, key]) => {
       const control = document.getElementById(id);
       if (control) control.addEventListener('change', () => {state[key] = control.value; const focused = document.activeElement === control; show(PAGE); if (focused) document.getElementById(id)?.focus({preventScroll: true});});
     });
@@ -211,7 +291,11 @@ function installTipificationsV1(currentSnapshot, historySnapshots) {
     if (search) search.addEventListener('input', () => {state.search = search.value; updateTable();});
     updateTable();
   }
+  const comparisonChoice = {metric: 'thor'};
   function shortcut() {
+    if (currentPage === 'Dirección ejecutiva' && ['Diciembre','annual'].includes(period.value) && !host.querySelector('#equivalent-cuts') && !host.querySelector('#adminForm42')) {
+      equivalentCutsPanel(host, cuts, currentSnapshot, historySnapshots, comparisonChoice);
+    }
     if (!['Genesys Cloud','Thor y Dakso'].includes(currentPage) || host.querySelector('#tip1-shortcut') || host.querySelector('#adminForm42')) return;
     const card = document.createElement('div'); card.id = 'tip1-shortcut'; card.className = 'card tip1-shortcut';
     const text = document.createElement('p'); text.textContent = 'Consulta el detalle de tipificaciones, su distribución y la cobertura del corte.';
