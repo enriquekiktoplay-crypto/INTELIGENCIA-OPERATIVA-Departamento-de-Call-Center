@@ -35,6 +35,7 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const sourceKey = filters?.source === 'thor' ? 'thor' : 'genesys';
   const first = day(snapshot?.period?.from), last = day(snapshot?.period?.to || snapshot?.date);
   const base = {sourceKey, first, last, source: snapshot?.[sourceKey] || null, rows: [], ranking: [], daily: [], notes: [], available: false};
+  if (snapshot?.monthlyOnly && !base.source) return {...base,reason:'unclassified'};
   if (!snapshot || snapshot.kind !== 'tipifications' || snapshot.schemaVersion !== 1 || !first || !last || !base.source) return {...base, reason: 'load'};
   const month = months[Number(first.slice(5, 7)) - 1];
   const selectedPeriod = String(globalPeriod || '').replace(/\s*·.*$/, '').trim();
@@ -91,7 +92,8 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const coveragePct = fullPeriod && finite(source.mtd?.totals?.coveragePct) ? source.mtd.totals.coveragePct : finite(taggedConversations) && finite(eligibleConversations) && eligibleConversations > 0 ? taggedConversations / eligibleConversations * 100 : null;
   const notes = [...new Set(selectedReports.flatMap(report => Array.isArray(report.coverage?.notes) ? report.coverage.notes.map(String) : []))];
   if (missingCountRows) notes.push(missingCountRows + ' fila(s) del filtro no tienen conteo. Su ausencia no se interpreta como cero; el total y los porcentajes son N/D.');
-  if (missingDays.length) notes.push('Faltan observaciones diarias para ' + missingDays.join(', ') + '. El acumulado mensual y la serie diaria conservan sus coberturas independientes.');
+  if (snapshot.monthlyOnly) notes.push('Archivo histórico con detalle mensual.');
+  else if (missingDays.length) notes.push('Faltan observaciones diarias para ' + missingDays.join(', ') + '. El acumulado mensual y la serie diaria conservan sus coberturas independientes.');
   if (!fullPeriod && sourceKey === 'thor') notes.push('En un subrango se suman observaciones de consultas diarias. Las conversaciones etiquetadas y elegibles no equivalen a clientes ni a conversaciones únicas del período.');
   const allRows = [...(source.mtd?.rows || []), ...dailyReports.flatMap(report => report.rows || [])];
   const channels = [...new Set(['voice','message','email','chat',...allRows.map(row => row.channel).filter(Boolean)])];
@@ -115,10 +117,22 @@ function tipificationsMarkupV1(view, state) {
   const option = (value, label, selected) => '<option value="' + safe(value) + '"' + (value === selected ? ' selected' : '') + '>' + safe(label) + '</option>';
   const sourceButtons = '<div class="tip1-sources" role="group" aria-label="Fuente de tipificaciones"><button type="button" class="action" data-tip1-source="genesys" aria-pressed="' + (view.sourceKey === 'genesys') + '">Genesys Cloud</button><button type="button" class="action" data-tip1-source="thor" aria-pressed="' + (view.sourceKey === 'thor') + '">Thor · Dakso</button></div>';
   const scope = view.scope;
-  const monthChooser = scope && scope.availableMonths.length && (scope.annual || !view.available && view.reason !== 'range') ? '<div class="card tip1-month-card"><label for="tip1-month">Mes de tipificaciones<select id="tip1-month">' + (!scope.monthKey ? option('', 'Selecciona un mes disponible…', '') : '') + scope.availableMonths.map(month => option(month.key, month.label, scope.monthKey)).join('') + '</select></label><p class="tip1-muted">Las tipificaciones se consultan por mes. Esta vista muestra únicamente el mes elegido y conserva sus propios conteos, cobertura y fechas; no suma noviembre y diciembre.</p></div>' : '';
-  const opening = '<section id="tipifications-v1" aria-label="Tipificaciones operativas">' + sourceButtons + monthChooser;
+  const monthChooser = scope && scope.availableMonths.length ? '<div class="card tip1-month-card"><label for="tip1-month">Mes de tipificaciones<select id="tip1-month">' + (!scope.monthKey ? option('', 'Selecciona un mes disponible…', '') : '') + scope.availableMonths.map(month => option(month.key, month.label, scope.monthKey)).join('') + '</select></label><label for="tip1-compare">Comparar con<select id="tip1-compare">' + option('', 'Sin comparación', state.compare || '') + scope.availableMonths.filter(m => m.key !== scope.monthKey).map(m => option(m.key,m.label,state.compare)).join('') + '</select></label></div>' : '';
+  let comparison = '';
+  if (view.comparison) {
+    const {left,right,label} = view.comparison;
+    const header = '<thead><tr><th>Tipificación</th><th>'+safe(scope.monthLabel)+'</th><th>'+safe(label)+'</th><th>Diferencia¹</th></tr></thead>';
+    const entry = (name,a,b) => '<tr><th scope="row">'+safe(name)+'</th><td>'+number(a)+'</td><td>'+number(b)+'</td><td>'+number(finite(a)&&finite(b)?a-b:null)+'</td></tr>';
+    const rows = entry('Total con conteo completo',left.count,right.count) + entry('Conteo observado',left.observedCount,right.observedCount);
+    const values = v => new Map(v.ranking.map(row=>[row.id,row]));
+    const one=values(left), two=values(right);
+    const count=(map,id,v)=>map.has(id)?map.get(id).count:v.available && (v.source?.mtd?.rows?.length || finite(v.count))?0:null;
+    const ids=[...new Set([...one.keys(),...two.keys()])].sort((a,b)=>Math.max(one.get(b)?.observedCount||0,two.get(b)?.observedCount||0)-Math.max(one.get(a)?.observedCount||0,two.get(a)?.observedCount||0));
+    comparison='<div class="card"><h3>Comparación mensual</h3><p>'+safe(scope.monthLabel)+' · '+date(left.first)+' – '+date(left.last)+' &nbsp; | &nbsp; '+safe(label)+' · '+date(right.first)+' – '+date(right.last)+'</p><p class="tip1-muted">Acumulados hasta las fechas indicadas, con la misma fuente, canal y cola. ¹ Mes principal menos mes de comparación. N/D indica información insuficiente.</p><div class="tip1-table-scroll"><table>'+header+'<tbody>'+rows+ids.map(id=>entry((one.get(id)||two.get(id)).name,count(one,id,left),count(two,id,right))).join('')+'</tbody></table></div></div>';
+  }
+  const opening = '<section id="tipifications-v1" aria-label="Tipificaciones operativas">' + sourceButtons + monthChooser + comparison;
   if (!view.available) {
-    const message = view.reason === 'range' ? 'Selecciona un rango válido entre ' + date(view.first) + ' y ' + date(view.last) + ', con fecha inicial igual o anterior a la final.' : scope && !scope.annual ? 'No hay tipificaciones disponibles para ' + scope.requestedPeriod + '. ' + (scope.availableMonths.length ? 'Puedes elegir uno de los meses cargados en el selector de esta sección.' : 'La sección permanece sin cifras hasta disponer de un corte validado.') : view.reason === 'period' ? 'No hay tipificaciones incorporadas para el período seleccionado. La cobertura disponible es del ' + date(view.first) + ' al ' + date(view.last) + '; no representa un histórico anual.' : 'No se pudo cargar el archivo de tipificaciones. Esta sección permanece sin cifras hasta disponer de un corte validado.';
+    const message = view.reason === 'unclassified' ? 'Dakso no devuelve una distribución de tipificaciones para este mes.' : view.reason === 'range' ? 'Selecciona un rango válido entre ' + date(view.first) + ' y ' + date(view.last) + ', con fecha inicial igual o anterior a la final.' : scope && !scope.annual ? 'No hay tipificaciones disponibles para ' + scope.requestedPeriod + '. ' + (scope.availableMonths.length ? 'Puedes elegir uno de los meses cargados en el selector de esta sección.' : 'La sección permanece sin cifras hasta disponer de un corte validado.') : view.reason === 'period' ? 'No hay tipificaciones incorporadas para el período seleccionado. La cobertura disponible es del ' + date(view.first) + ' al ' + date(view.last) + '; no representa un histórico anual.' : 'No se pudo cargar el archivo de tipificaciones. Esta sección permanece sin cifras hasta disponer de un corte validado.';
     return opening + '<div class="card tip1-empty" role="status"><h3>' + (view.reason === 'range' ? 'Rango no válido' : 'Tipificaciones no disponibles') + '</h3><p>' + safe(message) + '</p>' + (view.reason === 'period' && !scope ? '<button type="button" class="action" data-tip1-cutoff>Ver corte disponible</button>' : view.reason === 'range' ? '<button type="button" class="action" data-tip1-reset>Restablecer rango del corte</button>' : '') + '</div></section>';
   }
   const filters = '<div class="card tip1-filter-card"><div class="tip1-scope"><strong>' + safe(sourceName) + '</strong><span>' + safe(date(view.from) + ' – ' + date(view.to)) + ' · America/Caracas</span></div><p class="tip1-muted">' + (view.fullPeriod ? 'Acumulado del mes al corte, consultado en la fuente.' : 'Suma de las consultas diarias del rango.') + ' Los filtros y porcentajes corresponden únicamente a este mes.</p><div class="tip1-filters"><label for="tip1-from">Desde<input id="tip1-from" type="date" min="' + safe(view.first) + '" max="' + safe(view.last) + '" value="' + safe(view.from) + '"></label><label for="tip1-to">Hasta<input id="tip1-to" type="date" min="' + safe(view.first) + '" max="' + safe(view.last) + '" value="' + safe(view.to) + '"></label>' + (view.sourceKey === 'genesys' ? '<label for="tip1-channel">Canal<select id="tip1-channel">' + option('all','Todos los canales',state.channel) + view.channels.map(value => option(value, ({voice:'Llamadas',message:'Mensajes',email:'Correo',chat:'Chat'})[value] || value, state.channel)).join('') + '</select></label><label for="tip1-queue">Cola<select id="tip1-queue">' + option('all','Todas las colas',state.queue) + view.queues.map(queue => option(queue.id,queue.name,state.queue)).join('') + '</select></label>' : '') + '<button type="button" class="action" data-tip1-reset>Restablecer filtros</button></div></div>';
@@ -248,7 +262,7 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   const host = document.getElementById('content'), menu = document.getElementById('nav');
   if (!host || !menu || document.getElementById('tipifications-v1-style')) return;
   const PAGE = 'Tipificaciones';
-  let selectedSource = 'genesys', preferredMonth = null, selectedSnapshot = null, state;
+  let selectedSource = 'genesys', preferredMonth = null, compareMonth = '', selectedSnapshot = null, state;
   const filtersByScope = new Map();
   const initialFilters = snapshot => ({source: selectedSource, from: snapshot?.period?.from?.slice(0, 10) || '', to: (snapshot?.period?.to || snapshot?.date || '').slice(0, 10), channel: 'all', queue: 'all', search: '', category: ''});
   const style = document.createElement('style');
@@ -281,15 +295,29 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
     if (!filtersByScope.has(key)) filtersByScope.set(key, initialFilters(selectedSnapshot));
     state = filtersByScope.get(key);
     currentView = {...tipificationsViewV1(selectedSnapshot, state, scope.annual ? 'annual' : scope.monthName), scope};
+    const other = scope.availableMonths.find(m=>m.key===compareMonth && m.key!==scope.monthKey);
+    state.compare = other?.key || '';
+    if (other && selectedSnapshot) {
+      const otherSnapshot = other.key===currentSnapshot?.period?.from?.slice(0,7)?currentSnapshot:historySnapshots[other.key];
+      const filters = {...state,from:'',to:'',category:''};
+      currentView.comparison = {left:tipificationsViewV1(selectedSnapshot,filters,'annual'),right:tipificationsViewV1(otherSnapshot,filters,'annual'),label:other.label};
+    }
     host.innerHTML = tipificationsMarkupV1(currentView, state);
     host.querySelectorAll('[data-tip1-source]').forEach(control => control.addEventListener('click', () => {selectedSource = control.dataset.tip1Source; show(PAGE);}));
     host.querySelectorAll('[data-tip1-reset]').forEach(control => control.addEventListener('click', reset));
+    const compare = document.getElementById('tip1-compare');
+    if (compare) compare.addEventListener('change',()=>{compareMonth=compare.value;show(PAGE);});
     const month = document.getElementById('tip1-month');
     if (month) month.addEventListener('change', () => {
       const selected = scope.availableMonths.find(item => item.key === month.value); if (!selected) return;
       if (scope.annual) preferredMonth = selected.key; else period.value = selected.monthName;
       const focused = document.activeElement === month; show(PAGE); if (focused) (document.getElementById('tip1-month') || document.getElementById('tip1-from') || document.getElementById('title'))?.focus({preventScroll: true});
     });
+    if (selectedSnapshot?.monthlyOnly) {
+      for (const id of ['tip1-from','tip1-to']) { const input=document.getElementById(id); if (input) input.disabled=true; }
+      const card=host.querySelector('.tip1-columns')?.closest('.card');
+      if (card) card.innerHTML='<h3>Detalle mensual</h3><p>El histórico de este mes contiene acumulados por tipificación. La serie diaria no está disponible.</p>';
+    }
     const cutoff = host.querySelector('[data-tip1-cutoff]');
     if (cutoff) cutoff.addEventListener('click', () => {period.value = currentView.month; show(PAGE);});
     [['tip1-category','category'],['tip1-from','from'],['tip1-to','to'],['tip1-channel','channel'],['tip1-queue','queue']].forEach(([id, key]) => {

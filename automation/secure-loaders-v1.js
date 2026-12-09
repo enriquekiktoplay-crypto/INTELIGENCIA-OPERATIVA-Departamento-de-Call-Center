@@ -49,7 +49,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadEquivalentCuts(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -60,4 +60,28 @@ async function loadEquivalentCuts(key) {
     const data = await decryptOperationalEnvelopeV1(await response.json(), key);
     if (data.kind === 'equivalent-cuts' && data.cutoff === daily65.date) daily65.equivalentCuts = data;
   } catch { /* This optional comparison has independent coverage. */ }
+}
+
+function validateMonthlyTipifications(month, snapshot) {
+  if (!/^2026-(0[1-9]|10)$/.test(month)) throw Error('Mes histórico inválido');
+  const last = new Date(Date.UTC(2026, Number(month.slice(5)), 0)).toISOString().slice(0,10);
+  if (snapshot.kind !== 'tipifications' || snapshot.schemaVersion !== 1 || snapshot.monthlyOnly !== true ||
+      snapshot.period?.from !== month+'-01' || snapshot.period.to !== last || snapshot.date !== last ||
+      !Array.isArray(snapshot.genesys?.mtd?.rows) || (snapshot.thor !== null && !Array.isArray(snapshot.thor?.mtd?.rows))) throw Error('Histórico mensual inválido');
+}
+async function loadMonthlyArchive(key) {
+  try {
+    if (!daily65) return;
+    const response = await fetch(new URL('tipificaciones-historicas.enc.json', location.href), {cache:'no-store', signal:AbortSignal.timeout(15000)});
+    if (!response.ok) return;
+    const archive = await decryptOperationalEnvelopeV1(await response.json(), key);
+    if (archive.kind !== 'tipifications-monthly-gzip') throw Error('Archivo histórico inválido');
+    const stream = new Blob([bytes(archive.data)]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const snapshots = await new Response(stream).json();
+    for (const snapshot of snapshots) {
+      const month = snapshot.period.from.slice(0,7);
+      validateMonthlyTipifications(month,snapshot);
+      tipificationsHistoryV1[month] = snapshot;
+    }
+  } catch (error) {console.warn('Histórico mensual no disponible.',error.name);}
 }

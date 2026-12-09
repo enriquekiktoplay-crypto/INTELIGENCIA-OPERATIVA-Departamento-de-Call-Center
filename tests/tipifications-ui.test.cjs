@@ -213,7 +213,7 @@ test('navigation restores coherent filters by source and month through November,
   context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');assert.equal(nodes.get('tip1-channel').value,'voice');
   context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-12');
   change('tip1-month','2026-11');assert.equal(context.period.value,'annual');assert.equal(nodes.get('tip1-from').value,'2026-11-05');
-  assert.ok(nodes.get('content').innerHTML.includes('no suma noviembre y diciembre'));
+  change('tip1-compare','2026-12');assert.ok(nodes.get('content').innerHTML.includes('Comparación mensual'));
   context.period.value='Diciembre';context.show('Tipificaciones');assert.equal(nodes.get('tip1-from').value,'2026-12-02');
   context.period.value='annual';context.show('Tipificaciones');assert.equal(nodes.get('tip1-month').value,'2026-11');
   assert.equal(nodes.get('tip1-from').value,'2026-11-05');
