@@ -65,7 +65,7 @@ async function loadEquivalentCuts(key) {
 function validateMonthlyTipifications(month, snapshot) {
   if (!/^2026-(0[1-9]|10)$/.test(month)) throw Error('Mes histórico inválido');
   const last = new Date(Date.UTC(2026, Number(month.slice(5)), 0)).toISOString().slice(0,10);
-  if (snapshot.kind !== 'tipifications' || snapshot.schemaVersion !== 1 || snapshot.monthlyOnly !== true ||
+  if (snapshot.kind !== 'tipifications' || snapshot.schemaVersion !== 1 || (snapshot.monthlyOnly !== true && !(snapshot.monthlyOnly === false && snapshot.genesys?.dailyPack?.version === 1)) ||
       snapshot.period?.from !== month+'-01' || snapshot.period.to !== last || snapshot.date !== last ||
       !Array.isArray(snapshot.genesys?.mtd?.rows) || (snapshot.thor !== null && !Array.isArray(snapshot.thor?.mtd?.rows))) throw Error('Histórico mensual inválido');
 }

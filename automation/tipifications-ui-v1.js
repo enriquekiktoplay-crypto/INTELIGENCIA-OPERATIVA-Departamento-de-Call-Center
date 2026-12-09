@@ -25,6 +25,25 @@ function tipificationsScopeV1(currentSnapshot, historySnapshots, globalPeriod, p
   return {snapshot: snapshots.get(monthKey) || null, monthKey, monthName: selected?.monthName || selectedPeriod, monthLabel: selected?.label || selectedPeriod, annual, availableMonths, requestedPeriod: selectedPeriod};
 }
 
+// Expand a selected source once. Historical rows share their category, queue and channel labels.
+const historicalDailyCache = new WeakMap();
+function tipificationDays(source, sourceKey) {
+  if (Array.isArray(source.daily)) return source.daily;
+  const pack = source.dailyPack;
+  if (!pack || pack.version !== 1) return [];
+  if (historicalDailyCache.has(pack)) return historicalDailyCache.get(pack);
+  const daily = pack.days.map(({date,status,rows,totals}) => ({
+    date, coverage:{status,notes:[]}, totals,
+    rows:rows.map(([index,count,value,acwSeconds,handleSeconds]) => {
+      const [id,name,kind,queueId,queue,channel] = pack.labels[index];
+      return sourceKey === 'thor' ? {id,name:id,count,transferred:value}
+        : {id,name,kind,queueId,queue,channel,count,handled:value,acwSeconds,handleSeconds};
+    })
+  }));
+  historicalDailyCache.set(pack,daily);
+  return daily;
+}
+
 function tipificationsViewV1(snapshot, filters, globalPeriod) {
   'use strict';
   const finite = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -35,7 +54,7 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const sourceKey = filters?.source === 'thor' ? 'thor' : 'genesys';
   const first = day(snapshot?.period?.from), last = day(snapshot?.period?.to || snapshot?.date);
   const base = {sourceKey, first, last, source: snapshot?.[sourceKey] || null, rows: [], ranking: [], daily: [], notes: [], available: false};
-  if (snapshot?.monthlyOnly && !base.source) return {...base,reason:'unclassified'};
+  if (typeof snapshot?.monthlyOnly === 'boolean' && !base.source) return {...base,reason:'unclassified'};
   if (!snapshot || snapshot.kind !== 'tipifications' || snapshot.schemaVersion !== 1 || !first || !last || !base.source) return {...base, reason: 'load'};
   const month = months[Number(first.slice(5, 7)) - 1];
   const selectedPeriod = String(globalPeriod || '').replace(/\s*·.*$/, '').trim();
@@ -46,7 +65,7 @@ function tipificationsViewV1(snapshot, filters, globalPeriod) {
   const fullPeriod = from === first && to === last;
   const expectedDates = [];
   for (let cursor = new Date(from + 'T00:00:00Z'); cursor.toISOString().slice(0, 10) <= to; cursor.setUTCDate(cursor.getUTCDate() + 1)) expectedDates.push(cursor.toISOString().slice(0, 10));
-  const dailyReports = Array.isArray(source.daily) ? source.daily : [];
+  const dailyReports = tipificationDays(source,sourceKey);
   const matchRow = row => sourceKey === 'thor' || ((!filters?.channel || filters.channel === 'all' || row.channel === filters.channel) && (!filters?.queue || filters.queue === 'all' || row.queueId === filters.queue));
   const reportRows = report => Array.isArray(report?.rows) ? report.rows.filter(matchRow) : [];
   // Validated snapshots use partial for metric/classification coverage, never for a failed fetch.

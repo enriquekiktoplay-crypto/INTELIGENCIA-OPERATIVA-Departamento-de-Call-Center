@@ -234,3 +234,25 @@ test('unresolved source codes stay counted with visible original IDs and no inve
   const resultTable=table(result,'synthetic-unresolved');assert.ok(resultTable.html.includes('Código sin nombre'));assert.ok(resultTable.html.includes('synthetic-unresolved'));
   assert.ok(markup(result,state()).includes('Código sin nombre · synthetic-unresolved'));
 });
+
+test('archived daily rows preserve source filters, missing dates and a separate monthly total', () => {
+  const data = fixture();
+  delete data.genesys.daily;
+  data.monthlyOnly = false;
+  data.genesys.dailyPack = {
+    version:1, labels:[['a','Categoría a','catalog','q-a','Cola A','voice'],['b','Categoría b','catalog','q-b','Cola B','email']],
+    days:[{date:'2026-12-01',status:'ok',rows:[[0,4,2,10,80],[1,7,1,10,10]]},
+          {date:'2026-12-03',status:'partial',rows:[[0,null,1,10,40]]}]
+  };
+  const full = view(data,state({channel:'voice',queue:'q-a'}),'annual');
+  assert.equal(full.count,10);
+  assert.deepEqual(full.daily.map(day=>day.count),[4,null,null]);
+  assert.equal(full.dailyCoverage,2);
+  const single = view(data,state({to:'2026-12-01',channel:'voice'}),'annual');
+  assert.equal(single.count,4);
+  assert.equal(single.tmo,40);
+  delete data.thor.daily;
+  data.thor.dailyPack = {version:1,labels:[['consulta']],days:[{date:'2026-12-01',status:'ok',rows:[[0,9,1]],totals:{eligibleConversations:10,taggedConversations:9}}]};
+  const thor = view(data,state({source:'thor',to:'2026-12-01'}),'annual');
+  assert.equal(thor.count,9); assert.equal(thor.coveragePct,90); assert.equal(thor.rows[0].transferred,1);
+});
