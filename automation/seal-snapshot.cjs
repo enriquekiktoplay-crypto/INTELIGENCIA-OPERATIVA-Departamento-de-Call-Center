@@ -15,7 +15,9 @@ const html=fs.readFileSync(index,'utf8');
 const config=JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)?.[1]||'null');
 if(!config?.publicKey)throw new Error('Dashboard public key not found');
 const snapshot=JSON.parse(fs.readFileSync(input,'utf8'));
-if(snapshot.kind==='tipifications'){
+if(snapshot.kind==='daily-presence'){
+  require('./daily-presence.cjs').validate(snapshot);
+}else if(snapshot.kind==='tipifications'){
   require('./tipifications-data-v1.js').validateTipificationsV1(snapshot);
 }else if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date)||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
 const recipient=crypto.createPublicKey({key:Buffer.from(config.publicKey,'base64'),type:'spki',format:'der'});
@@ -29,4 +31,4 @@ const ciphertext=Buffer.concat([cipher.update(JSON.stringify(snapshot),'utf8'),c
 const envelope={version:1,publicKey:config.publicKey,ephemeral:ephemeral.publicKey.export({type:'spki',format:'der'}).toString('base64'),salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};
 shared.fill(0);key.fill(0);
 fs.writeFileSync(output,JSON.stringify(envelope)+'\n',{mode:0o644});
-console.log(JSON.stringify({output,date:snapshot.date,bytes:fs.statSync(output).size,sha256:crypto.createHash('sha256').update(fs.readFileSync(output)).digest('hex')}));
+console.log(JSON.stringify({output,date:snapshot.date??snapshot.cutoff,bytes:fs.statSync(output).size,sha256:crypto.createHash('sha256').update(fs.readFileSync(output)).digest('hex')}));

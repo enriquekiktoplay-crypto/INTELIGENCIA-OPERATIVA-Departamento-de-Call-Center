@@ -2,7 +2,7 @@
 
 Este flujo actualiza el corte operativo de **diciembre de 2026** y conserva las fuentes históricas. El normalizador operativo rechaza otros meses para impedir que una ejecución de enero sobrescriba diciembre. Las tipificaciones admiten noviembre y diciembre de 2026 como archivos separados. Antes del cambio de mes hay que implementar y validar el nuevo período.
 
-Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publican las envolturas cifradas. La ejecución ordinaria actualiza de forma atómica `daily-2026-12.enc.json` y `tipificaciones-2026-12.enc.json` con el mismo corte, y preserva `tipificaciones-2026-11.enc.json`, el histórico del 1 al 30 de noviembre. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
+Los datos de empresa se consultan y validan en un directorio privado **fuera del repositorio**. Solo se publican las envolturas cifradas. La ejecución ordinaria actualiza de forma atómica `daily-2026-12.enc.json`, `tipificaciones-2026-12.enc.json` y `presence-daily-2026-12.enc.json` con el mismo corte, y preserva `tipificaciones-2026-11.enc.json`, el histórico del 1 al 30 de noviembre. La contraseña del dashboard y las claves privadas no forman parte de este flujo de publicación.
 
 La actualización diaria validada y su publicación están autorizadas por el usuario. La tarea existente debe recuperar el código del `main` vigente y usar los conectores disponibles; no depende de que sobrevivan archivos temporales ni de una sesión abierta del dashboard. La comprobación visual con login complementa las validaciones de datos, cifrado y despliegue cuando ese acceso está disponible. No se necesita pedir de nuevo la contraseña ni la aprobación rutinaria de publicación. Esta autorización no elimina los controles de acceso de la plataforma: un bloqueo real debe informarse con su motivo exacto y sin desactivar por iniciativa propia los siguientes intentos programados.
 
@@ -151,7 +151,7 @@ Actualizar la automatización existente con el SHA revisado del normalizador, lo
 
 ## 7. Tipificaciones de Thor y Genesys
 
-La autorización expresa del usuario del 07/12/2026 incluye consultar, validar, cifrar y publicar las tipificaciones en el mismo repositorio público y en la actualización diaria existente. La integración inicial conserva el archivo operativo ya validado y añade el archivo de tipificaciones para su mismo corte. En las siguientes ejecuciones, publicar ambos archivos en **un solo commit**, sin mezclar fechas. Un fallo de consulta o una respuesta truncada impide reemplazar el corte válido; una parcialidad de métricas documentada por la fuente se conserva como `null` con su cobertura, sin imputación.
+La autorización expresa del usuario del 07/12/2026 incluye consultar, validar, cifrar y publicar las tipificaciones en el mismo repositorio público y en la actualización diaria existente. La integración inicial conserva el archivo operativo ya validado y añade el archivo de tipificaciones para su mismo corte. En las siguientes ejecuciones, publicar los tres archivos del corte en **un solo commit**, sin mezclar fechas. Un fallo de consulta o una respuesta truncada impide reemplazar el corte válido; una parcialidad de métricas documentada por la fuente se conserva como `null` con su cobertura, sin imputación.
 
 ### Consultas requeridas
 
@@ -240,3 +240,9 @@ node tests/seal-snapshot.test.cjs
 ```
 
 Las pruebas públicas usan exclusivamente fixtures y claves sintéticas. Validar además el payload real de forma privada y verificar tras publicar el commit exacto, estado `READY`, alias de producción y hashes de los archivos servidos. Conservar la distinción entre estas comprobaciones y una sesión real del dashboard abierta con contraseña.
+
+## 8. Estados de usuarios por jornada
+
+Consultar `estados_agentes` para cada día cerrado desde el día 1 al corte, en America/Caracas, con fin exclusivo a medianoche del día siguiente. Usar el catálogo de usuarios del mismo corte operativo y reducir los lotes ante límites de páginas. Guardar fuera del repositorio el bundle con `{cutoff, roster, reports: [{date, batches: [{chunk, r}]}]}`, donde chunk contiene los IDs solicitados y r la respuesta de Genesys. Mantener independientes las consultas del acumulado y las de cada día.
+
+Ejecutar `node automation/daily-presence.cjs bundle-privado.json presencia-privada.json` y sellar su salida con `node automation/seal-snapshot.cjs presencia-privada.json presence-daily-2026-12.enc.json index.html`. Validar el mismo corte y catálogo en el acumulado y detalle diario. Publicar los tres archivos cifrados juntos y comparar sus hashes con los servidos por producción. Para recuperar únicamente una jornada pendiente de presencia, verificar primero que los otros dos archivos ya estén publicados para el corte solicitado.
