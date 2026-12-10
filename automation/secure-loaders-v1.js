@@ -49,7 +49,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -99,4 +99,15 @@ async function loadExecutiveHistory(key) {
     }
     daily65.executiveHistory=archive.months;
   } catch { /* The current operational cut can load independently. */ }
+}
+
+async function loadIncidentFollowup(key) {
+  if (!daily65) return;
+  try {
+    const response=await fetch(new URL('seguimiento-incidentes.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if (!response.ok) return;
+    const data=await decryptOperationalEnvelopeV1(await response.json(),key);
+    if (data.kind==='incident-followup' && /^\d{4}-\d{2}-\d{2}$/.test(data.date) && Array.isArray(data.items) &&
+        data.items.every(row=>['date','type','status','title','source','update','next'].every(k=>typeof row[k]==='string' && row[k].length))) daily65.incidentFollowup=data;
+  } catch { /* Existing records remain available when the follow-up cannot load. */ }
 }

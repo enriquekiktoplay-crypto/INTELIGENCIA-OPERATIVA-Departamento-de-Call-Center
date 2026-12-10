@@ -14,6 +14,7 @@ function installInterfaceUpdateV1(snapshot) {
   style.textContent = `
   :root{--ui1-surface:#fff;--ui1-soft:#f5f8fb;--ui1-border:#dce5ed;--ui1-text:#183048;--ui1-muted:#536b80;--ui1-accent:#087e60;--ui1-header:#f4f7fbeF;--ui1-shadow:0 3px 16px #18304806;--ui1-sidebar:248px;--bg:#f4f7fb;--muted:#536b80;--card:#fff}
   html[data-theme=dark]{--ui1-surface:#17283c;--ui1-soft:#1d3046;--ui1-border:#354b62;--ui1-text:#e8f0f7;--ui1-muted:#afc1d2;--ui1-accent:#53dbb1;--ui1-header:#0f1c2ceF;--ui1-shadow:none;--bg:#0f1c2c;--muted:#afc1d2;--card:#17283c}
+  .incident-controls,.incident-list{display:flex;gap:12px;flex-wrap:wrap}.incident-controls label{display:grid;gap:4px}.incident-controls select{color:inherit;background:var(--ui1-surface);padding:8px;border:1px solid var(--ui1-border);border-radius:6px}.incident-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.incident-item{border:1px solid var(--ui1-border);border-radius:8px;padding:14px}.incident-item h4{font-size:16px;margin:5px 0}.incident-item small{color:var(--ui1-muted)}.incident-item p{line-height:1.5}
   html{scroll-padding-top:132px}body{color:var(--ui1-text);line-height:1.5;background:var(--bg)}[hidden]{display:none!important}
   button,input,select,summary{font:inherit}button,a,input,select,summary{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #19ad88;outline-offset:3px}
   .ui1-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -310,6 +311,43 @@ function installInterfaceUpdateV1(snapshot) {
     const quality=host.querySelector('#quality-notice-v2');if(quality&&quality.parentElement===host)quality.after(bar);else host.prepend(bar);
   }
 
+  function incidentFollowup() {
+    const data=snapshot?.incidentFollowup;
+    if (currentPage!=='Incidentes y proyectos' || !data || host.querySelector('#adminForm42,#incident-followup')) return;
+    const dateLabel=date=>date.split('-').reverse().join('/');
+    const monthly=new Intl.DateTimeFormat('es',{month:'long',timeZone:'UTC'}).format(new Date(data.date+'T12:00:00Z'));
+    if (!['annual',monthly].includes(periodControl.value.toLowerCase())) return;
+    const section=node('section','card');
+    section.id='incident-followup';
+    section.append(node('h3','','Seguimiento al '+dateLabel(data.date)));
+    const controls=node('div','incident-controls');
+    function picker(title,values) {
+      const label=node('label','',title),select=node('select');
+      for (const value of ['Todos',...new Set(values)]) select.add(new Option(value,value));
+      label.append(select);controls.append(label);return select;
+    }
+    const type=picker('Tipo',data.items.map(row=>row.type));
+    const status=picker('Estado',data.items.map(row=>row.status));
+    const summary=node('p','ui1-muted');
+    summary.setAttribute('aria-live','polite');
+    const list=node('div','incident-list');
+    function draw() {
+      const visible=data.items.filter(row=>(type.value==='Todos'||row.type===type.value)&&(status.value==='Todos'||row.status===status.value));
+      summary.textContent=visible.length+' de '+data.items.length+' asuntos en este seguimiento';
+      list.replaceChildren();
+      for (const row of visible) {
+        const item=node('article','incident-item');
+        item.append(node('small','',row.type+' · '+row.status),node('h4','',row.title),node('p','',row.update));
+        const next=node('p','');next.append(node('strong','','Próximo paso sugerido · '),row.next);
+        item.append(next,node('small','',dateLabel(row.date)+' · '+row.source));
+        list.append(item);
+      }
+      if (!visible.length) list.append(node('p','','Sin asuntos para esta combinación de filtros.'));
+    }
+    type.onchange=draw;status.onchange=draw;draw();
+    section.append(controls,summary,list);host.prepend(section);
+  }
+
   function refresh() {
     scheduled=false;
     const page=currentPage === 'Personal de Soporte'?'Personal':currentPage;
@@ -320,7 +358,7 @@ function installInterfaceUpdateV1(snapshot) {
     periodControl.title=ownScope[currentPage]||'Seleccionar período de los reportes';
     const context=host.querySelector('#ui1-view-context');if(context)context.remove();
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
-    emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
+    incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
