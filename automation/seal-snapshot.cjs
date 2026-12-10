@@ -19,7 +19,13 @@ if(snapshot.equivalentCuts){
   require('./equivalent-cuts.cjs').validate(snapshot.equivalentCuts);
   if(snapshot.date!==snapshot.equivalentCuts.cutoff)throw Error('Corte comparativo incompatible');
 }
-if(snapshot.kind==='equivalent-cuts'){
+if(snapshot.kind==='incident-followup'){
+  const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
+  const fields=['date','type','status','title','source','update','next'];
+  if(!validDate(snapshot.date)||!Array.isArray(snapshot.items)||!snapshot.items.length||
+     !snapshot.items.every(row=>row && fields.every(k=>typeof row[k]==='string' && row[k].trim()) &&
+       validDate(row.date) && row.date<=snapshot.date && ['Incidente','Proyecto'].includes(row.type)))throw Error('Seguimiento de incidentes inválido');
+}else if(snapshot.kind==='equivalent-cuts'){
   require('./equivalent-cuts.cjs').validate(snapshot);
 }else if(snapshot.kind==='daily-presence'){
   require('./daily-presence.cjs').validate(snapshot);
