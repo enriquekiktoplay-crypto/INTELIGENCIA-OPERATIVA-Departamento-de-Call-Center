@@ -339,6 +339,38 @@ test('executive archive checks actual calendar lengths, missing dates, ranges an
   }
 });
 
+test('an encrypted Genesys calendar preserves nulls and cannot replace the raw archives',async t=>{
+  const env=await environment(t);
+  await env.context.loadDaily65(env.key);
+  const fixture=executiveFixture();
+  const legacy={kind:'thor-genesys-days',schemaVersion:1,timezone:'America/Caracas',
+    start:'2026-03-01',daksoFrom:'2026-04-03',
+    days:[...dates('2026-03-31'),...dates('2026-04-02')].map((date,i)=>({date,count:i===30?null:i}))};
+  for(const mutate of [
+    d=>d.days.pop(), d=>d.days[1].date=d.days[0].date, d=>d.days[0].count=-1,
+    d=>d.days[0].count=2.2, d=>delete d.days[2].count, d=>d.daksoFrom='2026-04-31',
+    d=>d.timezone='UTC', d=>d.days.reverse(), d=>d.start='2026-03-05'
+  ]){
+    const bad=clone(legacy);mutate(bad);
+    assert.throws(()=>env.context.validateThorGenesysDays(bad));
+  }
+  const envelope=env.seal(legacy);
+  env.routes.set('comparativa-ejecutiva-historica.enc.json',env.seal(fixture));
+  env.routes.set('thor-genesys-days.enc.json',envelope);
+  await env.context.loadExecutiveHistory(env.key);
+  const m=env.daily().executiveHistory;
+  assert.equal(m['2026-03'].days[0].thorGenesys,0);
+  assert.equal(m['2026-03'].days[30].thorGenesys,null);
+  assert.equal(m['2026-04'].days[1].thorGenesys,32);
+  assert.equal(m['2026-04'].days[1].thor,2);
+  assert.equal(m['2026-04'].days[2].thorGenesys,undefined);
+  env.routes.set('thor-genesys-days.enc.json',{...envelope,ciphertext:corrupt(envelope.ciphertext)});
+  await env.context.loadExecutiveHistory(env.key);
+  assert.equal(env.daily().executiveHistory['2026-04'].days[1].thorGenesys,undefined);
+  assert.equal(env.daily().executiveHistory['2026-04'].days[1].thor,2);
+  assert.equal(env.daily().executiveHistory['2026-04'].genesysUnavailable,true);
+});
+
 test('a bad executive archive clears only that comparison and leaves the current cut usable',async () => {
   const archive=executiveFixture();
   const ctx=vm.createContext({URL,location:{href:'https://synthetic.invalid/'},AbortSignal,
@@ -412,6 +444,25 @@ test('full months show both endpoints, matched cuts use their own rates and the 
   assert.equal(render('Enero',{metric:'voice'}).picker.value,'voice');
   history['2026-01'].days[30].thor=1;
   assert.equal(render('Enero',{}).picker.value,'thor');
+  history['2026-03'].days.forEach((d,i)=>{d.thorGenesys=i===29?null:3;});
+  history['2026-04'].days.slice(0,5).forEach(d=>{d.thorGenesys=7;});
+  const scoped=render('Abril',{});
+  assert.equal(scoped.picker.value,'thorBySource');
+  assert.match(scoped.chart.innerHTML,/30 de 31 días · parcial/);
+  assert.match(scoped.chart.innerHTML,/Faltan días para comparar los totales/);
+  assert.match(scoped.chart.innerHTML,/Genesys · días 1–5 · 35/);
+  assert.match(scoped.chart.innerHTML,/DAKSO · días 6–30 · 50/);
+  assert.match(scoped.chart.innerHTML,/Abril · días 1–30<\/small><strong>85<\/strong>/);
+  assert.equal(scoped.chart.innerHTML.match(/<circle [^>]*--thor-orange/g).length,35);
+  assert.equal(scoped.chart.innerHTML.match(/<circle [^>]*--thor-green/g).length,25);
+  assert.doesNotMatch(scoped.chart.innerHTML,/Marzo · día 30 · 0/);
+  scoped.mode.value='sum';scoped.mode.onchange();
+  assert.match(scoped.chart.innerHTML,/Abril · día 6 · 37 · DAKSO/);
+  scoped.range.value='matched';scoped.range.onchange();
+  assert.match(scoped.chart.innerHTML,/29 de 30 días · parcial/);
+  scoped.picker.value='thor';scoped.picker.onchange();
+  assert.match(scoped.chart.innerHTML,/Abril · día 6 · 12</);
+  assert.doesNotMatch(scoped.chart.innerHTML,/--thor-orange/);
   for (const period of ['Diciembre','annual']) {
     const current=render(period);
     assert.equal(current.range,undefined);

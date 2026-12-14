@@ -275,7 +275,13 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const names=keys.map(k=>labels[Number(k.slice(5))-1]+(monthIndex===0?' '+k.slice(0,4):''));
   const nf = new Intl.NumberFormat('es-VE', {maximumFractionDigits: 1});
   const format = n => Number.isFinite(n) ? nf.format(n) : 'N/D';
-  const options = {thor:'Conversaciones de Thor · DAKSO',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'};
+  const isGenesys = d => Object.hasOwn(d,'thorGenesys');
+  const platform = d => isGenesys(d) ? 'Genesys' : 'DAKSO';
+  const bySource = historical && isGenesys(periods[0].days[0]);
+  const options = {};
+  if (bySource) options.thorBySource = periods[1].days.every(isGenesys)
+    ? 'Thor · Genesys' : 'Thor · Genesys y DAKSO';
+  Object.assign(options,{thor:'Conversaciones de Thor · DAKSO',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'});
   if (historical && periods.some(m=>m.days.some(d=>Object.hasOwn(d,'thorRegister')))) {
     options.thorRegister = 'Interacciones de Thor · registro de Contact Center';
   }
@@ -283,7 +289,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const useRegister = historical && periods[1].days.some(d=>d.thorRegister>0) &&
     !periods[1].days.some(d=>d.thor>0);
   const activeMetric = () => Object.hasOwn(options,choice.metric) ? choice.metric :
-    (useRegister ? 'thorRegister' : 'thor');
+    (bySource ? 'thorBySource' : useRegister ? 'thorRegister' : 'thor');
   const controls = document.createElement('div');
   controls.className = 'cuts-controls';
   section.append(controls);
@@ -307,6 +313,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const metric=activeMetric();
     const reports=metric==='payment' && !historical && tips?.genesys ? tipificationDays(tips.genesys,'genesys') : [];
     return month.days.map(day => {
+      if (metric === 'thorBySource') return isGenesys(day) ? day.thorGenesys : day.thor;
       if (metric !== 'payment') return day[metric] ?? null;
       if (Object.hasOwn(day,'payment')) return day.payment;
       const report = reports.find(item => item.date === day.date);
@@ -332,6 +339,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   mode.onchange=()=>{choice.mode=mode.value;draw()};
   function draw() {
     const metric=activeMetric();
+    const combined = metric === 'thorBySource';
     const matched=range?.value==='matched';
     const months=periods.map(p=>matched && p.days.length>common
       ? {...p.cuts?.[common],days:p.days.slice(0,common)} : p);
@@ -339,17 +347,41 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const unequal=raw[0].length!==raw[1].length;
     const values=summed ? raw.map(a=>a.map((_,i)=>strictSum(a.slice(0,i+1)))) : raw;
     const totals=raw.map(strictSum), support=['voice','message'].includes(metric);
+    const observed=raw.map(a=>a.filter(Number.isFinite));
+    const partial=combined && totals.some(n=>n===null);
+    const colorFor = name => name==='Genesys' ? 'var(--thor-orange,#e87916)' : 'var(--thor-green,#099884)';
+    const segments = months.map((m,j)=>{
+      if (!combined) return [];
+      const spans=[];
+      for (const [i,d] of m.days.entries()) {
+        const source=platform(d);
+        if (!i || spans.at(-1).source!==source) spans.push({source,first:i,last:i});
+        spans.at(-1).last=i;
+      }
+      return spans.map(s=>{
+        const numbers=raw[j].slice(s.first,s.last+1).filter(Number.isFinite);
+        const end=numbers.length && numbers.every((n,i)=>n===raw[j][s.first+i]) ? s.first+numbers.length-1 : s.last;
+        const range=s.first===end ? 'día '+(s.first+1) : 'días '+(s.first+1)+'–'+(end+1);
+        const incomplete=numbers.length!==s.last-s.first+1;
+        return {...s,range,total:strictSum(numbers),incomplete};
+      });
+    });
+    const breakdown=j=>segments[j].map(s=>'<small class="cuts-source" style="--source:'+colorFor(s.source)+'">'+s.source+' · '+s.range+' · '+format(s.total)+(s.incomplete?' (parcial)':'')+'</small>').join('');
     const signed=n=>Number.isFinite(n)?(n>0?'+':'')+format(n):'N/D';
     const delta=(a,b)=>[a,b].every(Number.isFinite)&&a>0?signed(100*(b-a)/a)+' %':'N/D';
     const change=(a,b,unit='')=>[a,b].every(Number.isFinite)?signed(b-a)+unit:'N/D';
     const pct=n=>Number.isFinite(n)?format(n)+' %':'N/D';
     const supportValues=k=>months.map(m=>m.support?.[metric]?.[k]??null);
-    const row=(title,pair,rate=false)=>{
+    const row=(title,pair,rate=false,dayIndex=null)=>{
       const outside=pair.includes(undefined);
-      const cells=pair.map(n=>'<td>'+(n===undefined?'—':rate?pct(n):format(n))+'</td>').join('');
+      const cells=pair.map((n,j)=>{
+        const source=combined && dayIndex!==null && months[j].days[dayIndex] ? platform(months[j].days[dayIndex]) : null;
+        const tag=source ? '<small class="cuts-source" style="--source:'+colorFor(source)+'">'+(summed?'Día · ':'')+source+'</small>' : '';
+        return '<td>'+(n===undefined?'—':rate?pct(n):format(n))+tag+'</td>';
+      }).join('');
       return '<tr><th scope="row">'+title+'</th>'+cells+'<td>'+(outside?'—':change(...pair,rate?' pp':''))+'</td><td>'+(outside||rate?'—':delta(...pair))+'</td></tr>';
     };
-    let rows=row(options[metric]+' · suma diaria',totals);
+    let rows=row(options[metric]+' · '+(partial?'total completo':'suma diaria'),totals);
     if(metric==='payment' && months.some((m,i)=>Number.isFinite(m.paymentReported) && totals[i]!==m.paymentReported)){
       rows+=row('Cierres · reporte del período',months.map(m=>m.paymentReported??null));
     }
@@ -361,27 +393,56 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const peak=Math.max(1,...values.flat().filter(Number.isFinite)),base=10**Math.floor(Math.log10(peak/4));
     const step=Math.max(1,[1,2,2.5,5,10].find(n=>n*base>=peak/4)*base),top=Math.ceil(peak/step)*step;
     const x=i=>size===1?370:66+634*i/(size-1),y=v=>190-156*v/top;
-    const colors=['#618bc7','#099884'];
+    const colors=combined ? months.map(m=>colorFor(platform(m.days[0]))) : ['#618bc7','#099884'];
     const grid=Array.from({length:Math.round(top/step)+1},(_,i)=>'<path d="M66 '+y(i*step)+'H700" stroke="currentColor" opacity=".14"/><text x="58" y="'+(y(i*step)+4)+'" text-anchor="end">'+format(i*step)+'</text>').join('');
     const lines=values.map((a,j)=>{
-      let path='',dots='',join=false;
+      let path='',dots='',join=false,stroke=colors[j],paths='';
+      const flush=()=>{
+        if (path) paths+='<path d="'+path+'" fill="none" stroke="'+stroke+'" stroke-width="3" '+(j?'':'stroke-dasharray="6 4"')+'/>';
+        path='';
+        join=false;
+      };
       a.forEach((v,i)=>{
+        const source=combined ? platform(months[j].days[i]) : null;
+        const color=source ? colorFor(source) : colors[j];
+        if (color!==stroke) {flush();stroke=color;}
         if(!Number.isFinite(v)){join=false;return}
         path+=(join?'L':'M')+x(i)+' '+y(v);join=true;
-        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===a.length-1?4.7:size>20?2.9:3.3)+'" fill="'+colors[j]+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
+        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===a.length-1?4.7:size>20?2.9:3.3)+'" fill="'+color+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+(source?' · '+source:'')+'</title></circle>';
       });
-      return '<path d="'+path+'" fill="none" stroke="'+colors[j]+'" stroke-width="3" '+(j?'':'stroke-dasharray="6 4"')+'/>'+dots;
+      flush();
+      return paths+dots;
     }).join('');
     const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>').join('');
     const title=options[metric]+(summed?' · acumulado':' · por día');
-    const legend=names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
+    const legend=combined ? '<div class="cuts-key">'+segments.map((spans,j)=>spans.map(s=>
+      '<span><i style="border-top:3px '+(j?'solid':'dashed')+' '+colorFor(s.source)+'"></i>'+names[j]+' · '+s.source+'</span>').join('')).join('')+'</div>'
+      : names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
     const note=raw[1].every(Number.isFinite)&&Math.max(...raw[1])>0? 'Máximo diario de '+names[1].toLowerCase()+' · '+format(Math.max(...raw[1]))+' el día '+(raw[1].indexOf(Math.max(...raw[1]))+1):'';
-    const header='<div class="cuts-summary">'+names.map((n,i)=>'<div style="border-color:'+colors[i]+'"><small>'+n+' · días 1–'+raw[i].length+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+change(...totals)+' en volumen</small></div></div>';
-    const extent=historical && !matched ? 'Cierre mensual' : 'Corte · día '+size;
-    const scope=unequal ? '<p class="cuts-scope">La variación compara los meses completos, de '+raw[0].length+' y '+raw[1].length+' días. Elige «Mismos días» para comparar del 1 al '+common+'.</p>' : '';
+    const header='<div class="cuts-summary">'+names.map((n,i)=>{
+      const missing=combined && totals[i]===null;
+      const periodLabel=missing ? observed[i].length+' de '+raw[i].length+' días · parcial' : 'días 1–'+raw[i].length;
+      return '<div style="border-color:'+colors[i]+'"><small>'+n+' · '+periodLabel+'</small><strong>'+format(missing?strictSum(observed[i]):totals[i])+'</strong>'+breakdown(i)+'</div>';
+    }).join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+(partial?'Faltan días para comparar los totales':change(...totals)+' en volumen')+'</small></div></div>';
+    const extent=partial ? 'Cobertura parcial' : historical && !matched ? 'Cierre mensual' : 'Corte · día '+size;
+    const scope=unequal ? '<p class="cuts-scope">'+(partial?'Los meses tienen distinta duración.':'La variación compara los meses completos, de '+raw[0].length+' y '+raw[1].length+' días.')+' Elige «Mismos días» para comparar del 1 al '+common+'.</p>' : '';
     const graph='<div style="overflow-x:auto"><svg viewBox="0 0 730 226" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:'+(size>20?690:500)+'px;max-height:325px"><g fill="currentColor" font-size="12">'+grid+ticks+'<path d="M'+x(size-1)+' 24V190" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="16" text-anchor="end">'+extent+'</text></g>'+lines+'</svg></div>';
     const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
-    chart.innerHTML=header+scope+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+'<p>'+note+'</p>'+table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]])).join(''))+'</details>';
+    const info=[];
+    if (combined) {
+      const mixed=segments.some(s=>s.length>1);
+      info.push('Genesys en naranja corresponde al registro diario de Thor del Contact Center.'+(mixed?' DAKSO en verde incluye pruebas. Se usa una sola fuente por día.':''));
+      if (mixed && summed) info.push('El acumulado continúa al cambiar de plataforma. El color identifica la fuente de cada día.');
+      raw.forEach((a,j)=>{
+        const gaps=a.flatMap((v,i)=>v===null?[i+1]:[]);
+        if (gaps.length) info.push(names[j]+' sin registro los días '+gaps.join(', ')+'. El subtotal incluye únicamente los días disponibles.');
+      });
+    } else if (historical && periods.some(p=>p.genesysUnavailable)) {
+      info.push('No se pudo cargar la serie histórica de Genesys. Se muestra el indicador seleccionado sin combinar fuentes.');
+    }
+    chart.innerHTML=header+scope+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+
+      (note?'<p>'+note+'</p>':'')+info.map(t=>'<p class="cuts-scope">'+t+'</p>').join('')+
+      table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]],false,i)).join(''))+'</details>';
     if(metric==='thorRegister'){
       const note=document.createElement('p');
       const differences=months.flatMap((m,i)=>Number.isFinite(m.registerReported) && m.registerReported!==totals[i]
@@ -426,6 +487,14 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   const style = document.createElement('style');
   style.id = 'tipifications-v1-style';
   style.textContent = `
+  #equivalent-cuts{--thor-orange:#dc640a;--thor-green:#008675}
+  html[data-theme="dark"] #equivalent-cuts{--thor-orange:#ff973e;--thor-green:#32c7a6}
+  #equivalent-cuts .cuts-key{display:flex;gap:8px 20px;flex-wrap:wrap;margin:12px 0 6px}
+  #equivalent-cuts .cuts-key span{display:inline-flex;align-items:center;gap:7px;font-size:13px}
+  #equivalent-cuts .cuts-key i{width:26px;display:inline-block}
+  #equivalent-cuts .cuts-source{display:block;margin-top:5px;line-height:1.4;font-size:12px}
+  #equivalent-cuts .cuts-source::before{content:"";display:inline-block;width:9px;height:9px;background:var(--source);border-radius:50%;margin-right:5px}
+  @media print{#equivalent-cuts .cuts-source::before{print-color-adjust:exact}}
   #tipifications-v1{color:var(--ui1-text,inherit)}.tip1-sources{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.tip1-sources .action{border:1px solid var(--ui1-border,#72899b55);background:var(--card);color:inherit;border-radius:8px;padding:10px 18px}.tip1-sources [aria-pressed=true]{background:var(--ui1-accent,#087e60);border-color:var(--ui1-accent,#087e60);color:#fff}.tip1-scope{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.tip1-scope strong{font-size:17px}.tip1-scope span,.tip1-muted{font-size:12px;color:var(--muted,#63748a);line-height:1.6}.tip1-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tip1-filters label,.tip1-search label{display:grid;gap:5px;font-size:12px;min-width:145px;flex:1}.tip1-filters input,.tip1-filters select,.tip1-search input{box-sizing:border-box;min-height:39px;max-width:100%;width:100%;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-filters .action{min-height:39px;margin:0}.tip1-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 20px}.tip1-kpi{display:flex;flex-direction:column;gap:7px;min-width:0}.tip1-kpi>span,.tip1-kpi small{font-size:11px;color:var(--muted,#63748a);line-height:1.5}.tip1-kpi strong{font-size:26px}.tip1-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tip1-charts>.card{min-width:0}.tip1-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(55px,max-content);gap:10px;align-items:center;margin:13px 0;font-size:12px}.tip1-bar-label{overflow-wrap:anywhere}.tip1-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;max-width:130px}.tip1-track{height:10px;border-radius:4px;overflow:hidden;background:var(--ui1-border,#72899b33)}.tip1-track>span{display:block;height:100%;border-radius:4px;background:var(--ui1-accent,#12a88a)}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(55px,max-content)}.tip1-search{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:0 0 14px}.tip1-search label{max-width:420px}.tip1-search>span{margin-left:auto;font-size:12px;color:var(--muted,#63748a)}.tip1-table-scroll{max-height:520px;overflow:auto;border:1px solid var(--ui1-border,#72899b55);border-radius:9px}.tip1-table-scroll table{width:100%;border-collapse:collapse;font-size:12px}.tip1-table-scroll th,.tip1-table-scroll td{padding:10px 12px;border-bottom:1px solid var(--ui1-border,#72899b55);vertical-align:top}.tip1-table-scroll th[scope=row]{font-weight:500;text-align:left;min-width:170px;max-width:300px;overflow-wrap:anywhere}.tip1-table-scroll thead th{background:var(--ui1-soft,var(--card));position:sticky;top:0;z-index:1}.tip1-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tip1-cell-note{display:block;font-size:10px;color:var(--muted,#63748a);margin-top:4px;overflow-wrap:anywhere}.tip1-quality summary{font-size:14px;font-weight:650;cursor:pointer}.tip1-quality p,.tip1-quality li{font-size:12px;line-height:1.65}.tip1-quality li+li{margin-top:7px}.tip1-empty{padding:22px;line-height:1.6}.tip1-shortcut{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.tip1-shortcut p{font-size:12px;margin:0;color:var(--muted,#63748a)}.tip1-shortcut .action{margin:0}
   .tip1-month-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.tip1-month-card label{display:grid;gap:5px;font-size:12px;min-width:210px}.tip1-month-card select{min-height:39px;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-month-card p{flex:1;min-width:min(100%,240px);margin:0}
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}

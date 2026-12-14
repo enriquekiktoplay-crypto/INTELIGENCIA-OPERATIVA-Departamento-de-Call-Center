@@ -138,6 +138,39 @@ function validateExecutiveHistory(archive) {
 
 if (typeof module === 'object' && module.exports) module.exports.validateExecutiveHistory = validateExecutiveHistory;
 
+// The daily register and the DAKSO export cover overlapping dates. Keep both
+// intact. The separate comparison picks exactly one source per calendar day.
+function validateThorGenesysDays(data) {
+  const fail = () => { throw Error('Serie histórica de Genesys inválida'); };
+  const valid = date => typeof date === 'string' && /^2026-\d\d-\d\d$/.test(date) &&
+    new Date(date+'T00:00:00Z').toJSON()?.slice(0,10) === date;
+  if (data?.kind !== 'thor-genesys-days' || data.schemaVersion !== 1 ||
+      data.timezone !== 'America/Caracas' || !valid(data.start) || !data.start.endsWith('-01') ||
+      !valid(data.daksoFrom) || data.start >= data.daksoFrom || !Array.isArray(data.days) ||
+      data.days.length !== (Date.parse(data.daksoFrom)-Date.parse(data.start))/86400000) fail();
+  const first = Date.parse(data.start);
+  for (let i=0; i<data.days.length; i++) {
+    const d=data.days[i];
+    if (d?.date !== new Date(first+i*86400000).toISOString().slice(0,10) ||
+        !(d.count===null || (Number.isSafeInteger(d.count) && d.count>=0))) fail();
+  }
+  return data;
+}
+
+function withThorGenesysDays(history, data) {
+  const {start,daksoFrom,days}=validateThorGenesysDays(data);
+  const counts=new Map(days.map(d=>[d.date,d.count]));
+  const result={...history};
+  for (const [key,period] of Object.entries(history)) {
+    if (key < start.slice(0,7) || key > daksoFrom.slice(0,7)) continue;
+    result[key]={...period,days:period.days.map(d=>counts.has(d.date)
+      ? {...d,thorGenesys:counts.get(d.date)} : d)};
+  }
+  return result;
+}
+
+if (typeof module === 'object' && module.exports) Object.assign(module.exports,{validateThorGenesysDays,withThorGenesysDays});
+
 async function loadExecutiveHistory(key) {
   if (!daily65) return;
   delete daily65.executiveHistory;
@@ -146,7 +179,16 @@ async function loadExecutiveHistory(key) {
     if (!res.ok) return;
     const archive=await decryptOperationalEnvelopeV1(await res.json(),key);
     daily65.executiveHistory=validateExecutiveHistory(archive);
-  } catch (error) {console.warn('Histórico ejecutivo no disponible.',error.name);}
+  } catch (error) {console.warn('Histórico ejecutivo no disponible.',error.name);return;}
+  try {
+    const res=await fetch(new URL('thor-genesys-days.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if (!res.ok) throw Error('Histórico de Genesys no disponible');
+    const legacy=await decryptOperationalEnvelopeV1(await res.json(),key);
+    daily65.executiveHistory=withThorGenesysDays(daily65.executiveHistory,legacy);
+  } catch (error) {
+    for (const period of Object.values(daily65.executiveHistory)) period.genesysUnavailable=true;
+    console.warn('Serie de Genesys no disponible. Se conservan las series originales.',error.name);
+  }
 }
 
 async function loadIncidentFollowup(key) {

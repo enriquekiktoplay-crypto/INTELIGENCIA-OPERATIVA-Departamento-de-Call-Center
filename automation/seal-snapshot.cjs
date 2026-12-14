@@ -27,6 +27,8 @@ if(snapshot.kind==='incident-followup'){
        validDate(row.date) && row.date<=snapshot.date && ['Incidente','Proyecto'].includes(row.type)))throw Error('Seguimiento de incidentes inválido');
 }else if(snapshot.kind==='executive-history'){
   require('./secure-loaders-v1.js').validateExecutiveHistory(snapshot);
+}else if(snapshot.kind==='thor-genesys-days'){
+  require('./secure-loaders-v1.js').validateThorGenesysDays(snapshot);
 }else if(snapshot.kind==='equivalent-cuts'){
   require('./equivalent-cuts.cjs').validate(snapshot);
 }else if(snapshot.kind==='daily-presence'){
