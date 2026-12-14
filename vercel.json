@@ -1,0 +1,4 @@
+{
+  "buildCommand": "node automation/build-dashboard.cjs",
+  "outputDirectory": "."
+}

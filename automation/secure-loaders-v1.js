@@ -14,7 +14,14 @@ async function decryptOperationalEnvelopeV1(envelope,key){
   finally{new Uint8Array(shared).fill(0);}
   const dataKey=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:bytes(e.salt),info:new TextEncoder().encode('thundernet-operational-v1')},hkdf,{name:'AES-GCM',length:256},false,['decrypt']);
   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(e.iv)},dataKey,bytes(e.ciphertext));
-  try{return JSON.parse(new TextDecoder().decode(plain));}
+  try{
+    const data=new Uint8Array(plain);
+    if(data[0]===0x1f && data[1]===0x8b){
+      const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return await new Response(stream).json();
+    }
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
   finally{new Uint8Array(plain).fill(0);}
 }
 async function loadDaily65(key){
