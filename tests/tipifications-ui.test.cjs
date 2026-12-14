@@ -123,13 +123,17 @@ test('table search changes visible rows, preserving filter denominator and escap
   assert.ok(!markup(result,state()).includes('<img'));
 });
 
-function navigationFixture(current=fixture(),history={}) {
+function navigationFixture(current=fixture(),history={},search='',cuts) {
   const nodes=new Map(),calls=[];
   class Node {
     constructor(tag){this.tagName=tag;this.dataset={};this.children=[];this.controls=[];this.listeners={};this.textContent='';this.classList={toggle(){}};}
     append(...children){for(const child of children){this.children.push(child);if(child.id)nodes.set(child.id,child);}}
     prepend(...children){this.children.unshift(...children);for(const child of children)if(child.id)nodes.set(child.id,child);}
     addEventListener(name,fn){this.listeners[name]=fn;}
+    setAttribute(name,value){this[name]=value;}
+    getAttribute(name){return this[name]??null;}
+    add(option){this.append(option);}
+    remove(){const host=nodes.get('content');host.children=host.children.filter(n=>n!==this);}
     querySelectorAll(selector){
       if(selector==='button')return this.children.filter(child=>child.tagName==='button');
       const match=selector.match(/^\[data-([a-z0-9-]+)\]$/);
@@ -160,12 +164,42 @@ function navigationFixture(current=fixture(),history={}) {
   }
   for(const id of ['content','nav','title']){const node=new Node(id==='nav'?'nav':'div');node.id=id;nodes.set(id,node);}
   const document={getElementById:id=>nodes.get(id)||null,createElement:tag=>new Node(tag),head:new Node('head'),activeElement:null};
-  const context=vm.createContext({document,period:{value:'Diciembre'},currentPage:'Dirección ejecutiva',unlocked42:'synthetic-session',request42:7,window:{scrollTo:(...args)=>calls.push(['scroll',...args])},Intl,Date,console});
+  document.location={search};
+  const period=new Node('select');
+  period.value='Diciembre';
+  period.options=['Septiembre','Octubre','Noviembre','Diciembre'].map(value=>({value}));
+  class Option {constructor(text,value){this.textContent=text;this.value=value;}}
+  const context=vm.createContext({document,period,URLSearchParams,Option,setTimeout,currentPage:'Dirección ejecutiva',unlocked42:'synthetic-session',request42:7,window:{scrollTo:(...args)=>calls.push(['scroll',...args])},Intl,Date,console});
   context.show=function(name){calls.push(['original',name]);context.currentPage=name;};
   vm.runInContext(fs.readFileSync(modulePath,'utf8'),context);
-  context.installTipificationsV1(current,history);
+  context.installTipificationsV1(current,history,cuts);
   return {context,nodes,calls};
 }
+
+test('a direct link opens full daily periods once and leaves the month selector in control',async()=>{
+  const history={};
+  for (const [prefix,n] of [['2026-09',30],['2026-10',31],['2026-11',30]]) {
+    const days=Array.from({length:n},(_,i)=>({date:prefix+'-'+String(i+1).padStart(2,'0'),thor:i+1}));
+    history[prefix]={days};
+  }
+  const {context,nodes,calls}=navigationFixture(null,{},'?comparativa=2026-10',{history});
+  const host=nodes.get('content'),panel=()=>host.querySelector('#equivalent-cuts');
+  assert.equal(context.period.value,'Octubre');
+  assert.deepEqual(calls,[['original','Dirección ejecutiva']]);
+  assert.match(panel().children[2].innerHTML,/Octubre · días 1–31/);
+  assert.equal(panel().children[2].innerHTML.match(/<circle /g).length,61);
+  context.period.value='Noviembre';
+  context.period.listeners.change();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.match(panel().children[2].innerHTML,/Noviembre · días 1–30/);
+  context.show('Dirección ejecutiva');
+  assert.equal(host.children.filter(n=>n.id==='equivalent-cuts').length,1);
+  host.innerHTML='';
+  context.period.value='Octubre';
+  context.period.listeners.change();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.match(panel().children[2].innerHTML,/Octubre · días 1–31/);
+});
 
 test('navigation adds one route, clears administrative state on departure and delegates protected routes', () => {
   const {context,nodes,calls}=navigationFixture();

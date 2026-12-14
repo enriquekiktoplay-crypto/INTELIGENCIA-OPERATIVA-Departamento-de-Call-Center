@@ -234,15 +234,31 @@ function visitBreakdownV1(view){
   return '<div class="card"><h3>Estatus de visita</h3><p>De '+fmt(total.count)+' registros, '+fmt(total.count-total.transferred)+' quedaron sin transferencia ('+fmt(100*(total.count-total.transferred)/total.count)+' %). El desglose no distingue resoluciones de abandonos.</p><div style="overflow:auto"><table><thead><tr><th>Día</th><th>Total</th><th><span style="color:#618bc7">●</span> Transferidos</th><th><span style="color:#099884">●</span> Sin transferencia</th><th>% transferido</th></tr></thead><tbody>'+days+'</tbody><tfoot>'+line('Período',total)+'</tfoot></table></div><small>Solo días con registros de estatus de visita y transferencias informadas. El total corresponde al rango seleccionado.</small></div>';
 }
 
+function comparisonLabelsV1() {
+  return ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+}
+
+// The link selects an existing period only after the normal dashboard login.
+function comparisonPeriodV1(search, control) {
+  if (!search || !control?.options) return null;
+  const keys = new URLSearchParams(search).getAll('comparativa');
+  if (keys.length !== 1 || !/^2026-(0[1-9]|1[01])$/.test(keys[0])) return null;
+  const label = comparisonLabelsV1()[Number(keys[0].slice(-2))-1];
+  const option = Array.from(control.options).find(o =>
+    !o.disabled && o.value.replace(/\s*·.*$/, '').trim() === label);
+  return option?.value || null;
+}
+
 function equivalentCutsPanel(host, cuts, current, history, choice, selectedPeriod) {
   const section = document.createElement('section');
   section.className = 'card';
   section.id = 'equivalent-cuts';
+  section.setAttribute('data-period', selectedPeriod);
   host.prepend(section);
   const heading = document.createElement('h3');
   heading.textContent = 'Comparar con el mismo corte del mes anterior';
   section.append(heading);
-  const labels=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const labels=comparisonLabelsV1();
   const selected = String(selectedPeriod || '').replace(/\s*·.*$/, '').trim();
   const monthIndex = ['annual','Acumulado disponible','Todos'].includes(selected) ? 11 : labels.indexOf(selected);
   const historical = monthIndex >= 0 && monthIndex < 11;
@@ -263,7 +279,11 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   if (historical && periods.some(m=>m.days.some(d=>Object.hasOwn(d,'thorRegister')))) {
     options.thorRegister = 'Interacciones de Thor · registro de Contact Center';
   }
-  const activeMetric = () => Object.hasOwn(options,choice.metric) ? choice.metric : 'thor';
+  // Before DAKSO, display the original daily register without combining sources.
+  const useRegister = historical && periods[1].days.some(d=>d.thorRegister>0) &&
+    !periods[1].days.some(d=>d.thor>0);
+  const activeMetric = () => Object.hasOwn(options,choice.metric) ? choice.metric :
+    (useRegister ? 'thorRegister' : 'thor');
   const controls = document.createElement('div');
   controls.className = 'cuts-controls';
   section.append(controls);
@@ -478,10 +498,14 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
     if (search) search.addEventListener('input', () => {state.search = search.value; updateTable();});
     updateTable();
   }
-  const comparisonChoice = {metric: 'thor'};
+  const comparisonChoice = {};
   function shortcut() {
-    if (currentPage === 'Dirección ejecutiva' && !host.querySelector('#equivalent-cuts') && !host.querySelector('#adminForm42')) {
-      equivalentCutsPanel(host, cuts, currentSnapshot, historySnapshots, comparisonChoice, period.value);
+    if (currentPage === 'Dirección ejecutiva' && !host.querySelector('#adminForm42')) {
+      const previous = host.querySelector('#equivalent-cuts');
+      if (previous?.getAttribute('data-period') !== period.value) {
+        previous?.remove();
+        equivalentCutsPanel(host, cuts, currentSnapshot, historySnapshots, comparisonChoice, period.value);
+      }
     }
     if (!['Genesys Cloud','Thor y Dakso'].includes(currentPage) || host.querySelector('#tip1-shortcut') || host.querySelector('#adminForm42')) return;
     const card = document.createElement('div'); card.id = 'tip1-shortcut'; card.className = 'card tip1-shortcut';
@@ -501,7 +525,17 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
     render();
     if (changedPage) window.scrollTo(0, 0);
   };
-  shortcut();
+  // Legacy period listeners can redraw the page without invoking show().
+  period.addEventListener('change', () => {
+    if (currentPage === 'Dirección ejecutiva') setTimeout(() => {
+      if (currentPage === 'Dirección ejecutiva') shortcut();
+    }, 0);
+  });
+  const linked = comparisonPeriodV1(document.location?.search, period);
+  if (linked) {
+    period.value = linked;
+    show('Dirección ejecutiva');
+  } else shortcut();
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = {tipificationsScopeV1, tipificationsViewV1, tipificationsMarkupV1, tipificationsTableV1, installTipificationsV1};

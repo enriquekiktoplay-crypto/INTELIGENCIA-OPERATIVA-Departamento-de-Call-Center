@@ -353,6 +353,19 @@ test('a bad executive archive clears only that comparison and leaves the current
   assert.equal(vm.runInContext('daily65.equivalentCuts.cutoff',ctx),'2026-12-04');
 });
 
+test('comparison links only select a known, enabled historical month after login',()=>{
+  const ctx=vm.createContext({URLSearchParams});
+  vm.runInContext(source('tipifications-ui-v1.js'),ctx);
+  const control={options:[{value:'annual'},{value:'Enero · histórico'},{value:'Septiembre',disabled:true},{value:'Octubre'},{value:'Noviembre'},{value:'Diciembre'}]};
+  const select=search=>ctx.comparisonPeriodV1(search,control);
+  assert.equal(select('?comparativa=2026-10'),'Octubre');
+  assert.equal(select('?comparativa=2026-01'),'Enero · histórico');
+  assert.equal(select('?comparativa=2026-11'),'Noviembre');
+  for(const search of ['', '?otra=2026-10', '?comparativa=2025-10', '?comparativa=2026-12',
+    '?comparativa=2026-09','?comparativa=2026-04','?comparativa=2026-10&comparativa=2026-01',
+    '?comparativa=2026-10%3Cscript%3E']) assert.equal(select(search),null);
+});
+
 test('full months show both endpoints, matched cuts use their own rates and the current period remains separate',()=>{
   class Element {
     constructor(){this.children=[];this.innerHTML='';}
@@ -367,9 +380,9 @@ test('full months show both endpoints, matched cuts use their own rates and the 
   history['2026-10'].cuts[30].support.voice.sla=45;
   const cut=month=>({days:dates('2026-'+month+'-04').map(date=>({date,thor:1}))});
   const cuts={history,months:{11:cut('11'),12:cut('12')}};
-  function render(month){
+  function render(month, choice={metric:'thor'}){
     const host=new Element();
-    ctx.equivalentCutsPanel(host,cuts,null,{}, {metric:'thor'},month);
+    ctx.equivalentCutsPanel(host,cuts,null,{},choice,month);
     const [,controls,chart]=host.children[0].children;
     const [picker,mode,range]=controls.children.map(label=>label.children[0]);
     return {picker,mode,range,chart};
@@ -388,6 +401,17 @@ test('full months show both endpoints, matched cuts use their own rates and the 
   const march=render('Marzo').chart.innerHTML;
   assert.match(march,/31<\/th><td>—<\/td><td>2/);
   assert.match(render('Enero').chart.innerHTML,/Diciembre 2025 · días 1–31/);
+  const october=render('Octubre',{});
+  assert.equal(october.picker.value,'thor');
+  assert.match(october.chart.innerHTML,/Septiembre · días 1–30/);
+  assert.match(october.chart.innerHTML,/Octubre · días 1–31/);
+  assert.match(october.chart.innerHTML,/31<\/th><td>—<\/td><td>2/);
+  history['2026-01'].days.forEach(d=>{d.thor=0;d.thorRegister=5;});
+  assert.equal(render('Enero',{}).picker.value,'thorRegister');
+  assert.equal(render('Enero',{metric:'thor'}).picker.value,'thor');
+  assert.equal(render('Enero',{metric:'voice'}).picker.value,'voice');
+  history['2026-01'].days[30].thor=1;
+  assert.equal(render('Enero',{}).picker.value,'thor');
   for (const period of ['Diciembre','annual']) {
     const current=render(period);
     assert.equal(current.range,undefined);
