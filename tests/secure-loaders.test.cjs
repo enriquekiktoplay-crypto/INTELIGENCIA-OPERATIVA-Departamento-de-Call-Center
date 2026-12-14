@@ -84,7 +84,7 @@ async function environment(t, baseline = dailyFixture()) {
   const routes = new Map(), requests = [], warnings = [];
   const context = vm.createContext({
     dailyConfig65: config, crypto: crypto.webcrypto, TextEncoder, TextDecoder, URL, AbortSignal,
-    structuredClone, bytes, location: {href: 'https://synthetic.invalid/'},
+    structuredClone, Blob, DecompressionStream, Response, bytes, location: {href: 'https://synthetic.invalid/'},
     console: {warn(...args) {warnings.push(args);}},
     async fetch(url, options) {
       const name = new URL(url).pathname.slice(1);
@@ -299,4 +299,99 @@ test('login denies a wrong synthetic password before any report loading or plain
   assert.equal(elements.pw.value, '');
   assert.equal(elements.btn.disabled, false);
   assert.match(elements.msg.textContent, /No se pudo abrir/);
+});
+
+function executiveFixture() {
+  const summary = (from,to) => {
+    const metrics = {offered:50,sla:80,abandonment:null};
+    return {from,to,support:{message:metrics,voice:metrics},recontacts:null,customerReason:null,volumeReason:null};
+  };
+  const months={};
+  for (let i=0; i<12; i++) {
+    const end = new Date(Date.UTC(2026,i,0)).toISOString().slice(0,10);
+    const month=end.slice(0,7), start=month+'-01';
+    const days=dates(end).map(date=>({date,thor:2,message:5,voice:3,payment:0}));
+    const cuts={};
+    for (const n of [28,30]) if (n<days.length) cuts[n]=summary(start,month+'-'+n);
+    months[month]={...summary(start,end),days,cuts};
+  }
+  return {kind:'executive-history',schemaVersion:2,timezone:'America/Caracas',months};
+}
+
+test('executive archive checks actual calendar lengths, missing dates, ranges and invalid counts', () => {
+  const ctx=vm.createContext({});
+  vm.runInContext(source('secure-loaders-v1.js'),ctx);
+  const valid=executiveFixture();
+  assert.equal(Object.values(ctx.validateExecutiveHistory(valid)).flatMap(m=>m.days).length,365);
+  for (const mutate of [
+    a=>delete a.months['2025-12'], a=>a.months['2026-11'].days.splice(8),
+    a=>a.months['2026-02'].days.push({date:'2026-02-29',thor:0,message:0,voice:0}),
+    a=>a.months['2026-03'].days[30].date='2026-03-30',
+    a=>a.months['2026-06'].days[21].thor=-1,
+    a=>a.months['2026-02'].support.message.sla=120,
+    a=>delete a.months['2026-10'].cuts[30], a=>a.months['2026-01'].cuts[28].to='2026-01-31',
+    a=>delete a.months['2026-01'].days[5].payment,
+    a=>a.months['2026-01'].days[5].thorRegister=-1
+  ]) {
+    const a=clone(valid);
+    mutate(a);
+    assert.throws(()=>ctx.validateExecutiveHistory(a),/Histórico ejecutivo/);
+  }
+});
+
+test('a bad executive archive clears only that comparison and leaves the current cut usable',async () => {
+  const archive=executiveFixture();
+  const ctx=vm.createContext({URL,location:{href:'https://synthetic.invalid/'},AbortSignal,
+    fetch:async()=>({ok:true,json:async()=>({})}),console:{warn(){}},archive});
+  vm.runInContext(source('secure-loaders-v1.js')+
+    '\ndaily65={date:"2026-12-04",equivalentCuts:{cutoff:"2026-12-04"}}; decryptOperationalEnvelopeV1=async()=>archive;',ctx);
+  await ctx.loadExecutiveHistory();
+  assert.equal(vm.runInContext('daily65.executiveHistory["2026-11"].days.length',ctx),30);
+  archive.months['2026-11'].days.pop();
+  await ctx.loadExecutiveHistory();
+  assert.equal(vm.runInContext('daily65.executiveHistory',ctx),undefined);
+  assert.equal(vm.runInContext('daily65.equivalentCuts.cutoff',ctx),'2026-12-04');
+});
+
+test('full months show both endpoints, matched cuts use their own rates and the current period remains separate',()=>{
+  class Element {
+    constructor(){this.children=[];this.innerHTML='';}
+    append(node){this.children.push(node);}
+    prepend(node){this.children.unshift(node);}
+    add(node){this.append(node);}
+    setAttribute(key,value){this[key]=value;}
+  }
+  const ctx=vm.createContext({document:{createElement:()=>new Element()},Option:class {}});
+  vm.runInContext(source('tipifications-ui-v1.js'),ctx);
+  const history=executiveFixture().months;
+  history['2026-10'].cuts[30].support.voice.sla=45;
+  const cut=month=>({days:dates('2026-'+month+'-04').map(date=>({date,thor:1}))});
+  const cuts={history,months:{11:cut('11'),12:cut('12')}};
+  function render(month){
+    const host=new Element();
+    ctx.equivalentCutsPanel(host,cuts,null,{}, {metric:'thor'},month);
+    const [,controls,chart]=host.children[0].children;
+    const [picker,mode,range]=controls.children.map(label=>label.children[0]);
+    return {picker,mode,range,chart};
+  }
+  const {picker,mode,range,chart}=render('Noviembre');
+  assert.match(chart.innerHTML,/Octubre · días 1–31/);
+  assert.match(chart.innerHTML,/Noviembre · días 1–30/);
+  assert.match(chart.innerHTML,/31<\/th><td>2<\/td><td>—/);
+  assert.equal(chart.innerHTML.match(/<circle /g).length,61);
+  mode.value='sum';mode.onchange();
+  assert.match(chart.innerHTML,/31<\/th><td>62<\/td><td>—/);
+  range.value='matched';range.onchange();
+  assert.equal(chart.innerHTML.match(/<circle /g).length,60);
+  picker.value='voice';picker.onchange();
+  assert.match(chart.innerHTML,/45 %<\/td><td>80 %/);
+  const march=render('Marzo').chart.innerHTML;
+  assert.match(march,/31<\/th><td>—<\/td><td>2/);
+  assert.match(render('Enero').chart.innerHTML,/Diciembre 2025 · días 1–31/);
+  for (const period of ['Diciembre','annual']) {
+    const current=render(period);
+    assert.equal(current.range,undefined);
+    assert.equal(current.chart.innerHTML.match(/<circle /g).length,8);
+    assert.match(current.chart.innerHTML,/Corte · día 4/);
+  }
 });

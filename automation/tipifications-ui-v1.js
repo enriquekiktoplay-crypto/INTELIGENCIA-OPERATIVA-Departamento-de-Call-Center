@@ -243,57 +243,96 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   heading.textContent = 'Comparar con el mismo corte del mes anterior';
   section.append(heading);
   const labels=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const monthIndex=selectedPeriod==='annual' ? 11 : labels.indexOf(selectedPeriod);
+  const selected = String(selectedPeriod || '').replace(/\s*·.*$/, '').trim();
+  const monthIndex = ['annual','Acumulado disponible','Todos'].includes(selected) ? 11 : labels.indexOf(selected);
+  const historical = monthIndex >= 0 && monthIndex < 11;
+  if (historical) heading.textContent = 'Comparación diaria con el mes anterior';
   const key=offset=>new Date(Date.UTC(2026,monthIndex+offset,1)).toISOString().slice(0,7);
   const keys=[key(-1),key(0)];
-  const months=monthIndex===11 ? [cuts?.months?.['11'],cuts?.months?.['12']] : keys.map(k=>cuts?.history?.[k]);
-  if (monthIndex<0 || months.some(m=>!m?.days?.length) || months[0].days.length!==months[1].days.length) {
+  const periods = historical ? keys.map(k=>cuts?.history?.[k]) : [cuts?.months?.['11'],cuts?.months?.['12']];
+  if (monthIndex<0 || periods.some((m,j)=>!Array.isArray(m?.days) || !m.days.length ||
+      m.days.some((d,i)=>d.date!==keys[j]+'-'+String(i+1).padStart(2,'0'))) ||
+      (!historical && periods[0].days.length!==periods[1].days.length)) {
     section.append('N/D · Comparación diaria pendiente para este corte.');
     return;
   }
   const names=keys.map(k=>labels[Number(k.slice(5))-1]+(monthIndex===0?' '+k.slice(0,4):''));
   const nf = new Intl.NumberFormat('es-VE', {maximumFractionDigits: 1});
   const format = n => Number.isFinite(n) ? nf.format(n) : 'N/D';
-  const options = {thor:'Conversaciones de Thor',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'};
-  const label = document.createElement('label'), picker = document.createElement('select');
-  label.textContent = 'Indicador ';
+  const options = {thor:'Conversaciones de Thor · DAKSO',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'};
+  if (historical && periods.some(m=>m.days.some(d=>Object.hasOwn(d,'thorRegister')))) {
+    options.thorRegister = 'Interacciones de Thor · registro de Contact Center';
+  }
+  const activeMetric = () => Object.hasOwn(options,choice.metric) ? choice.metric : 'thor';
+  const controls = document.createElement('div');
+  controls.className = 'cuts-controls';
+  section.append(controls);
+  function select(title) {
+    const label=document.createElement('label'), input=document.createElement('select');
+    label.textContent=title;
+    input.setAttribute('aria-label',title);
+    label.append(input);
+    controls.append(label);
+    return input;
+  }
+  const picker = select('Indicador');
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
-  picker.value = choice.metric;
-  label.append(picker);
-  section.append(label);
+  picker.value = activeMetric();
   const chart = document.createElement('div');
+  chart.className = 'cuts-chart';
   section.append(chart);
   const strictSum = values => values.length && values.every(Number.isFinite) ? values.reduce((a,b)=>a+b,0) : null;
   function series(month, index) {
     const tips = keys[index]===current?.date?.slice(0,7) ? current : history?.[keys[index]];
-    const reports=choice.metric==='payment' && tips?.genesys ? tipificationDays(tips.genesys,'genesys') : [];
+    const metric=activeMetric();
+    const reports=metric==='payment' && !historical && tips?.genesys ? tipificationDays(tips.genesys,'genesys') : [];
     return month.days.map(day => {
-      if (choice.metric !== 'payment') return day[choice.metric];
+      if (metric !== 'payment') return day[metric] ?? null;
       if (Object.hasOwn(day,'payment')) return day.payment;
-      const rows = reports.find(item => item.date === day.date)?.rows;
+      const report = reports.find(item => item.date === day.date);
+      const rows = report?.coverage?.status === 'unavailable' ? null : report?.rows;
       if (!Array.isArray(rows)) return null;
       const matches = rows.filter(row => row.name === 'Pago previamente procesado');
       return matches.length ? strictSum(matches.map(row => row.count)) : 0;
     });
   }
-  const mode=document.createElement('select');
-  mode.setAttribute('aria-label','Vista del gráfico');
+  const mode=select('Vista del gráfico');
   mode.add(new Option('Por día','daily'));
   mode.add(new Option('Acumulado','sum'));
   mode.value=choice.mode||'daily';
-  label.after(mode);
+  const common = Math.min(...periods.map(p=>p.days.length));
+  let range;
+  if (historical && periods.some(p=>p.days.length!==common)) {
+    range=select('Período');
+    range.add(new Option('Meses completos','full'));
+    range.add(new Option('Mismos días · 1–'+common,'matched'));
+    range.value=choice.range || 'full';
+    range.onchange=()=>{choice.range=range.value;draw()};
+  }
   mode.onchange=()=>{choice.mode=mode.value;draw()};
   function draw() {
-    const raw=months.map(series), size=raw[0].length, summed=mode.value==='sum';
+    const metric=activeMetric();
+    const matched=range?.value==='matched';
+    const months=periods.map(p=>matched && p.days.length>common
+      ? {...p.cuts?.[common],days:p.days.slice(0,common)} : p);
+    const raw=months.map(series), size=Math.max(...raw.map(a=>a.length)), summed=mode.value==='sum';
+    const unequal=raw[0].length!==raw[1].length;
     const values=summed ? raw.map(a=>a.map((_,i)=>strictSum(a.slice(0,i+1)))) : raw;
-    const totals=raw.map(strictSum), support=['voice','message'].includes(choice.metric);
+    const totals=raw.map(strictSum), support=['voice','message'].includes(metric);
     const signed=n=>Number.isFinite(n)?(n>0?'+':'')+format(n):'N/D';
     const delta=(a,b)=>[a,b].every(Number.isFinite)&&a>0?signed(100*(b-a)/a)+' %':'N/D';
     const change=(a,b,unit='')=>[a,b].every(Number.isFinite)?signed(b-a)+unit:'N/D';
     const pct=n=>Number.isFinite(n)?format(n)+' %':'N/D';
-    const supportValues=k=>months.map(m=>m.support?.[choice.metric]?.[k]??null);
-    const row=(title,pair,rate=false)=>'<tr><th scope="row">'+title+'</th>'+pair.map(n=>'<td>'+(rate?pct(n):format(n))+'</td>').join('')+'<td>'+change(...pair,rate?' pp':'')+'</td><td>'+(rate?'—':delta(...pair))+'</td></tr>';
-    let rows=row(options[choice.metric]+' · suma diaria',totals);
+    const supportValues=k=>months.map(m=>m.support?.[metric]?.[k]??null);
+    const row=(title,pair,rate=false)=>{
+      const outside=pair.includes(undefined);
+      const cells=pair.map(n=>'<td>'+(n===undefined?'—':rate?pct(n):format(n))+'</td>').join('');
+      return '<tr><th scope="row">'+title+'</th>'+cells+'<td>'+(outside?'—':change(...pair,rate?' pp':''))+'</td><td>'+(outside||rate?'—':delta(...pair))+'</td></tr>';
+    };
+    let rows=row(options[metric]+' · suma diaria',totals);
+    if(metric==='payment' && months.some((m,i)=>Number.isFinite(m.paymentReported) && totals[i]!==m.paymentReported)){
+      rows+=row('Cierres · reporte del período',months.map(m=>m.paymentReported??null));
+    }
     if(support){
       const offered=supportValues('offered');
       if(offered.some((n,i)=>Number.isFinite(n)&&n!==totals[i]))rows+=row('Ofrecidas · reporte del período',offered);
@@ -309,22 +348,46 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       a.forEach((v,i)=>{
         if(!Number.isFinite(v)){join=false;return}
         path+=(join?'L':'M')+x(i)+' '+y(v);join=true;
-        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===size-1?5:3.3)+'" fill="'+colors[j]+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
+        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===a.length-1?4.7:size>20?2.9:3.3)+'" fill="'+colors[j]+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
       });
       return '<path d="'+path+'" fill="none" stroke="'+colors[j]+'" stroke-width="3" '+(j?'':'stroke-dasharray="6 4"')+'/>'+dots;
     }).join('');
-    const ticks=raw[0].map((_,i)=>size<=16||i===0||i===size-1||((i+1)%3===0&&size-i>2)?'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>':'').join('');
-    const title=options[choice.metric]+(summed?' · acumulado':' · por día');
+    const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>').join('');
+    const title=options[metric]+(summed?' · acumulado':' · por día');
     const legend=names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
     const note=raw[1].every(Number.isFinite)&&Math.max(...raw[1])>0? 'Máximo diario de '+names[1].toLowerCase()+' · '+format(Math.max(...raw[1]))+' el día '+(raw[1].indexOf(Math.max(...raw[1]))+1):'';
-    const header='<div class="cuts-summary">'+names.map((n,i)=>'<div style="border-color:'+colors[i]+'"><small>'+n+' · días 1–'+size+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+change(...totals)+' en volumen</small></div></div>';
-    const graph='<div style="overflow-x:auto"><svg viewBox="0 0 730 226" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:500px;max-height:325px"><g fill="currentColor" font-size="12">'+grid+ticks+'<path d="M'+x(size-1)+' 24V190" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="16" text-anchor="end">Corte · día '+size+'</text></g>'+lines+'</svg></div>';
+    const header='<div class="cuts-summary">'+names.map((n,i)=>'<div style="border-color:'+colors[i]+'"><small>'+n+' · días 1–'+raw[i].length+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+change(...totals)+' en volumen</small></div></div>';
+    const extent=historical && !matched ? 'Cierre mensual' : 'Corte · día '+size;
+    const scope=unequal ? '<p class="cuts-scope">La variación compara los meses completos, de '+raw[0].length+' y '+raw[1].length+' días. Elige «Mismos días» para comparar del 1 al '+common+'.</p>' : '';
+    const graph='<div style="overflow-x:auto"><svg viewBox="0 0 730 226" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:'+(size>20?690:500)+'px;max-height:325px"><g fill="currentColor" font-size="12">'+grid+ticks+'<path d="M'+x(size-1)+' 24V190" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="16" text-anchor="end">'+extent+'</text></g>'+lines+'</svg></div>';
     const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
-    chart.innerHTML=header+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+'<p>'+note+'</p>'+table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',values[0].map((v,i)=>row(i+1,[v,values[1][i]])).join(''))+'</details>';
-    if(choice.metric==='thor'){
+    chart.innerHTML=header+scope+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+'<p>'+note+'</p>'+table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]])).join(''))+'</details>';
+    if(metric==='thorRegister'){
+      const note=document.createElement('p');
+      const differences=months.flatMap((m,i)=>Number.isFinite(m.registerReported) && m.registerReported!==totals[i]
+        ? [names[i]+' · total mensual registrado '+format(m.registerReported)+', suma diaria '+format(totals[i]) + '.'] : []);
+      note.textContent=['Fuente: registro diario de interacciones de Contact Center. Una fecha sin cifra queda como N/D.',...differences].join(' ');
+      chart.append(note);
+    }
+    if(metric==='thor'){
       const coverage=document.createElement('p');
       coverage.textContent='Recontactos después de Thor · '+months.map((m,i)=>names[i]+' '+format(m.recontacts)+(m.recontacts===null&&m.customerReason?' ('+m.customerReason+')':'')).join(' · ');
       chart.append(coverage);
+      if (historical) {
+        const scope=document.createElement('p');
+        const preview=months.flatMap((m,i)=>Number.isFinite(m.preview) ? [names[i]+' '+format(m.preview)] : []);
+        scope.className='cuts-scope';
+        scope.textContent='El volumen de DAKSO incluye las conversaciones de prueba'+(preview.length?' ('+preview.join(' · ')+').':'.')+
+          (options.thorRegister?' Puedes consultar la serie histórica de Contact Center en Indicador.':'');
+        chart.append(scope);
+      }
+      const reasons=[...new Set(months.map(m=>m.volumeReason).filter(Boolean))];
+      for (const reason of reasons) {
+        const explanation=document.createElement('p');
+        explanation.className='cuts-scope';
+        explanation.textContent='Nota de Thor · '+months.map((m,i)=>m.volumeReason===reason?names[i]:null).filter(Boolean).join(' y ')+' · '+reason;
+        chart.append(explanation);
+      }
     }
   }
   picker.onchange=()=>{choice.metric=picker.value;draw();};
@@ -346,6 +409,7 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   #tipifications-v1{color:var(--ui1-text,inherit)}.tip1-sources{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.tip1-sources .action{border:1px solid var(--ui1-border,#72899b55);background:var(--card);color:inherit;border-radius:8px;padding:10px 18px}.tip1-sources [aria-pressed=true]{background:var(--ui1-accent,#087e60);border-color:var(--ui1-accent,#087e60);color:#fff}.tip1-scope{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.tip1-scope strong{font-size:17px}.tip1-scope span,.tip1-muted{font-size:12px;color:var(--muted,#63748a);line-height:1.6}.tip1-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tip1-filters label,.tip1-search label{display:grid;gap:5px;font-size:12px;min-width:145px;flex:1}.tip1-filters input,.tip1-filters select,.tip1-search input{box-sizing:border-box;min-height:39px;max-width:100%;width:100%;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-filters .action{min-height:39px;margin:0}.tip1-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 20px}.tip1-kpi{display:flex;flex-direction:column;gap:7px;min-width:0}.tip1-kpi>span,.tip1-kpi small{font-size:11px;color:var(--muted,#63748a);line-height:1.5}.tip1-kpi strong{font-size:26px}.tip1-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tip1-charts>.card{min-width:0}.tip1-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(55px,max-content);gap:10px;align-items:center;margin:13px 0;font-size:12px}.tip1-bar-label{overflow-wrap:anywhere}.tip1-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;max-width:130px}.tip1-track{height:10px;border-radius:4px;overflow:hidden;background:var(--ui1-border,#72899b33)}.tip1-track>span{display:block;height:100%;border-radius:4px;background:var(--ui1-accent,#12a88a)}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(55px,max-content)}.tip1-search{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:0 0 14px}.tip1-search label{max-width:420px}.tip1-search>span{margin-left:auto;font-size:12px;color:var(--muted,#63748a)}.tip1-table-scroll{max-height:520px;overflow:auto;border:1px solid var(--ui1-border,#72899b55);border-radius:9px}.tip1-table-scroll table{width:100%;border-collapse:collapse;font-size:12px}.tip1-table-scroll th,.tip1-table-scroll td{padding:10px 12px;border-bottom:1px solid var(--ui1-border,#72899b55);vertical-align:top}.tip1-table-scroll th[scope=row]{font-weight:500;text-align:left;min-width:170px;max-width:300px;overflow-wrap:anywhere}.tip1-table-scroll thead th{background:var(--ui1-soft,var(--card));position:sticky;top:0;z-index:1}.tip1-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tip1-cell-note{display:block;font-size:10px;color:var(--muted,#63748a);margin-top:4px;overflow-wrap:anywhere}.tip1-quality summary{font-size:14px;font-weight:650;cursor:pointer}.tip1-quality p,.tip1-quality li{font-size:12px;line-height:1.65}.tip1-quality li+li{margin-top:7px}.tip1-empty{padding:22px;line-height:1.6}.tip1-shortcut{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.tip1-shortcut p{font-size:12px;margin:0;color:var(--muted,#63748a)}.tip1-shortcut .action{margin:0}
   .tip1-month-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.tip1-month-card label{display:grid;gap:5px;font-size:12px;min-width:210px}.tip1-month-card select{min-height:39px;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-month-card p{flex:1;min-width:min(100%,240px);margin:0}
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}
+  #equivalent-cuts{min-width:0}.cuts-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.cuts-controls label{display:grid;gap:5px;min-width:0;font-size:12px;flex:1 1 150px}.cuts-controls label:first-child{flex:3 1 280px}.cuts-controls select{width:100%;min-height:36px;box-sizing:border-box}.cuts-scope{font-size:12px;line-height:1.5;color:var(--ui1-muted,var(--muted,inherit))}.cuts-chart details{margin-top:12px}.cuts-chart summary{cursor:pointer}.cuts-chart details>div{max-height:480px}.cuts-chart svg{display:block;margin-top:8px}
   .cuts-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.cuts-summary>div{border-left:3px solid var(--ui1-border,#788a99);padding:4px 10px}.cuts-summary small,.cuts-summary strong{display:block}.cuts-summary strong{font-variant-numeric:tabular-nums;font-size:clamp(16px,3vw,27px)}#equivalent-cuts select{max-width:100%;padding:6px}#equivalent-cuts td{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:560px){.cuts-summary{gap:3px}.cuts-summary>div{padding:2px 5px}.cuts-summary small{font-size:10px}}
   .tip1-columns{display:flex;gap:5px;overflow:auto;padding:24px 2px 30px}.tip1-column{height:130px;min-width:38px;flex:1;position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-bottom:1px solid currentColor}.tip1-column i{background:var(--ui1-accent,#087e60);width:65%;border-radius:3px 3px 0 0;flex-shrink:0}.tip1-column b{position:absolute;top:100%;font-size:11px}.tip1-column small{font-size:10px;white-space:nowrap}.tip1-charts select{display:block;max-width:100%;margin:5px 0}
   .tip-pair-legend{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}.tip-pair-legend i{display:inline-block;width:13px;height:10px;margin-right:6px}.tip-pair-chart{display:flex;gap:10px;overflow:auto;padding:20px 0 32px}.tip-pair-day{flex:1;min-width:92px;display:flex;gap:3px;position:relative;border-bottom:1px solid currentColor}.tip-pair-day b{position:absolute;top:100%;text-align:center;width:100%}.tip-pair-bar{height:135px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.tip-pair-bar i{width:72%;flex-shrink:0}.tip-pair-bar small{white-space:nowrap;font-size:11px}

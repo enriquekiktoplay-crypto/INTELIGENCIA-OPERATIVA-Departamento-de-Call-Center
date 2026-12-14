@@ -25,6 +25,8 @@ if(snapshot.kind==='incident-followup'){
   if(!validDate(snapshot.date)||!Array.isArray(snapshot.items)||!snapshot.items.length||
      !snapshot.items.every(row=>row && fields.every(k=>typeof row[k]==='string' && row[k].trim()) &&
        validDate(row.date) && row.date<=snapshot.date && ['Incidente','Proyecto'].includes(row.type)))throw Error('Seguimiento de incidentes inválido');
+}else if(snapshot.kind==='executive-history'){
+  require('./secure-loaders-v1.js').validateExecutiveHistory(snapshot);
 }else if(snapshot.kind==='equivalent-cuts'){
   require('./equivalent-cuts.cjs').validate(snapshot);
 }else if(snapshot.kind==='daily-presence'){
@@ -39,9 +41,9 @@ const shared=crypto.diffieHellman({privateKey:ephemeral.privateKey,publicKey:rec
 const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
 const key=Buffer.from(crypto.hkdfSync('sha256',shared,salt,Buffer.from('thundernet-operational-v1'),32));
 const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
-// Only the current tipifications reader supports gzip after authenticated decryption.
+// These archives use the authenticated reader with gzip support.
 const json=Buffer.from(JSON.stringify(snapshot),'utf8');
-const payload=snapshot.kind==='tipifications' && snapshot.date.startsWith('2026-12-')
+const payload=snapshot.kind==='executive-history' || snapshot.kind==='tipifications' && snapshot.date.startsWith('2026-12-')
   ? require('node:zlib').gzipSync(json,{level:9}) : json;
 const ciphertext=Buffer.concat([cipher.update(payload),cipher.final(),cipher.getAuthTag()]);
 const envelope={version:1,publicKey:config.publicKey,ephemeral:ephemeral.publicKey.export({type:'spki',format:'der'}).toString('base64'),salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};

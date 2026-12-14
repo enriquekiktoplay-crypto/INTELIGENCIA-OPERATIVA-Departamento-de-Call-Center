@@ -93,19 +93,60 @@ async function loadMonthlyArchive(key) {
   } catch (error) {console.warn('Histórico mensual no disponible.',error.name);}
 }
 
+function validateExecutiveHistory(archive) {
+  const invalid = () => {throw Error('Histórico ejecutivo incompleto o inválido');};
+  const count = n => n === null || (Number.isSafeInteger(n) && n >= 0);
+  const rate = n => n === null || (Number.isFinite(n) && n >= 0 && n <= 100);
+  function summary(part) {
+    if (!count(part?.recontacts) || (part.customerReason !== null && typeof part.customerReason !== 'string') ||
+        (part.volumeReason !== null && typeof part.volumeReason !== 'string')) invalid();
+    for (const field of ['preview','registerReported','paymentReported']) {
+      if (Object.hasOwn(part,field) && !count(part[field])) invalid();
+    }
+    for (const channel of ['message','voice']) {
+      const metrics = part.support?.[channel];
+      if (!count(metrics?.offered) || !rate(metrics.sla) || !rate(metrics.abandonment)) invalid();
+    }
+  }
+  if (archive?.kind !== 'executive-history' || archive.schemaVersion !== 2 ||
+      archive.timezone !== 'America/Caracas' || Object.keys(archive.months || {}).length !== 12) invalid();
+  // January compares against the preceding December. The live cut is separate.
+  const months = Array.from({length:12}, (_,i) => new Date(Date.UTC(2026,i,0)).toISOString().slice(0,10));
+  for (const [index,last] of months.entries()) {
+    const month = last.slice(0,7), part = archive.months[month], length = Number(last.slice(8));
+    if (part?.from !== month+'-01' || part.to !== last || !Array.isArray(part.days) || part.days.length !== length) invalid();
+    summary(part);
+    for (let i=0; i<length; i++) {
+      const day = part.days[i];
+      if (day?.date !== month+'-'+String(i+1).padStart(2,'0') ||
+          !['thor','message','voice','payment'].every(k=>count(day[k])) ||
+          (Object.hasOwn(day,'thorRegister') && !count(day.thorRegister))) invalid();
+    }
+    // Never substitute full-month service rates for a shorter matched period.
+    for (const adjacent of [months[index-1],months[index+1]]) {
+      if (!adjacent) continue;
+      const n = Number(adjacent.slice(8));
+      if (n < length) {
+        const cut = part.cuts?.[n];
+        if (cut?.from !== part.from || cut.to !== month+'-'+n) invalid();
+        summary(cut);
+      }
+    }
+  }
+  return archive.months;
+}
+
+if (typeof module === 'object' && module.exports) module.exports.validateExecutiveHistory = validateExecutiveHistory;
+
 async function loadExecutiveHistory(key) {
   if (!daily65) return;
+  delete daily65.executiveHistory;
   try {
     const res=await fetch(new URL('comparativa-ejecutiva-historica.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
     if (!res.ok) return;
     const archive=await decryptOperationalEnvelopeV1(await res.json(),key);
-    if (archive.kind!=='executive-history' || !archive.months) return;
-    for (const [month,part] of Object.entries(archive.months)) {
-      if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month) || part.days?.length!==8 ||
-          !part.days.every((d,i)=>d.date===month+'-0'+(i+1)) || !part.support?.message || !part.support?.voice) return;
-    }
-    daily65.executiveHistory=archive.months;
-  } catch { /* The current operational cut can load independently. */ }
+    daily65.executiveHistory=validateExecutiveHistory(archive);
+  } catch (error) {console.warn('Histórico ejecutivo no disponible.',error.name);}
 }
 
 async function loadIncidentFollowup(key) {
