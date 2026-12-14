@@ -346,6 +346,13 @@ test('an encrypted Genesys calendar preserves nulls and cannot replace the raw a
   const legacy={kind:'thor-genesys-days',schemaVersion:1,timezone:'America/Caracas',
     start:'2026-03-01',daksoFrom:'2026-04-03',
     days:[...dates('2026-03-31'),...dates('2026-04-02')].map((date,i)=>({date,count:i===30?null:i}))};
+  const winter={...legacy,start:'2025-12-01',daksoFrom:'2026-02-01',
+    days:[...dates('2025-12-31'),...dates('2026-01-31')].map((date,i)=>({date,count:i<31?null:3}))};
+  const prior=env.context.withThorGenesysDays(fixture.months,winter);
+  assert.equal(prior['2025-12'].days[30].thorGenesys,null);
+  assert.equal(prior['2026-01'].days[0].thorGenesys,3);
+  assert.equal(prior['2026-02'].days[0].thorGenesys,undefined);
+  assert.throws(()=>env.context.validateThorGenesysDays({...winter,start:'2025-11-01'}));
   for(const mutate of [
     d=>d.days.pop(), d=>d.days[1].date=d.days[0].date, d=>d.days[0].count=-1,
     d=>d.days[0].count=2.2, d=>delete d.days[2].count, d=>d.daksoFrom='2026-04-31',
@@ -444,6 +451,15 @@ test('full months show both endpoints, matched cuts use their own rates and the 
   assert.equal(render('Enero',{metric:'voice'}).picker.value,'voice');
   history['2026-01'].days[30].thor=1;
   assert.equal(render('Enero',{}).picker.value,'thor');
+  history['2025-12'].days.forEach(d=>{d.thorGenesys=null;});
+  history['2026-01'].days.forEach(d=>{d.thorGenesys=3;});
+  const first=render('Enero',{});
+  assert.equal(first.picker.value,'thorBySource');
+  assert.match(first.chart.innerHTML,/Diciembre 2025 · sin registro<\/small><strong>N\/D/);
+  assert.match(first.chart.innerHTML,/Enero 2026 · días 1–31<\/small><strong>93/);
+  assert.match(first.chart.innerHTML,/Sin registro diario de Thor en diciembre 2025/);
+  assert.doesNotMatch(first.chart.innerHTML,/Diciembre 2025 · Genesys/);
+  assert.equal(first.chart.innerHTML.match(/<circle [^>]*--thor-orange/g).length,31);
   history['2026-03'].days.forEach((d,i)=>{d.thorGenesys=i===29?null:3;});
   history['2026-04'].days.slice(0,5).forEach(d=>{d.thorGenesys=7;});
   const scoped=render('Abril',{});

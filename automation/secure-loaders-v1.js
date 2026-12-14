@@ -144,8 +144,11 @@ function validateThorGenesysDays(data) {
   const fail = () => { throw Error('Serie histórica de Genesys inválida'); };
   const valid = date => typeof date === 'string' && /^2026-\d\d-\d\d$/.test(date) &&
     new Date(date+'T00:00:00Z').toJSON()?.slice(0,10) === date;
+  // January's comparison may include the preceding December, with explicit
+  // nulls for dates where no register exists. Never infer zero activity.
+  const validStart = data?.start === '2025-12-01' || (valid(data?.start) && data.start.endsWith('-01'));
   if (data?.kind !== 'thor-genesys-days' || data.schemaVersion !== 1 ||
-      data.timezone !== 'America/Caracas' || !valid(data.start) || !data.start.endsWith('-01') ||
+      data.timezone !== 'America/Caracas' || !validStart ||
       !valid(data.daksoFrom) || data.start >= data.daksoFrom || !Array.isArray(data.days) ||
       data.days.length !== (Date.parse(data.daksoFrom)-Date.parse(data.start))/86400000) fail();
   const first = Date.parse(data.start);

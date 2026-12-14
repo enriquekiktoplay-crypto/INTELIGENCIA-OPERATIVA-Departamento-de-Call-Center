@@ -366,7 +366,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
         return {...s,range,total:strictSum(numbers),incomplete};
       });
     });
-    const breakdown=j=>segments[j].map(s=>'<small class="cuts-source" style="--source:'+colorFor(s.source)+'">'+s.source+' · '+s.range+' · '+format(s.total)+(s.incomplete?' (parcial)':'')+'</small>').join('');
+    const breakdown=j=>segments[j].filter(s=>s.total!==null).map(s=>'<small class="cuts-source" style="--source:'+colorFor(s.source)+'">'+s.source+' · '+s.range+' · '+format(s.total)+(s.incomplete?' (parcial)':'')+'</small>').join('');
     const signed=n=>Number.isFinite(n)?(n>0?'+':'')+format(n):'N/D';
     const delta=(a,b)=>[a,b].every(Number.isFinite)&&a>0?signed(100*(b-a)/a)+' %':'N/D';
     const change=(a,b,unit='')=>[a,b].every(Number.isFinite)?signed(b-a)+unit:'N/D';
@@ -415,13 +415,14 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     }).join('');
     const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>').join('');
     const title=options[metric]+(summed?' · acumulado':' · por día');
-    const legend=combined ? '<div class="cuts-key">'+segments.map((spans,j)=>spans.map(s=>
+    const legend=combined ? '<div class="cuts-key">'+segments.map((spans,j)=>spans.filter(s=>s.total!==null).map(s=>
       '<span><i style="border-top:3px '+(j?'solid':'dashed')+' '+colorFor(s.source)+'"></i>'+names[j]+' · '+s.source+'</span>').join('')).join('')+'</div>'
       : names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
     const note=raw[1].every(Number.isFinite)&&Math.max(...raw[1])>0? 'Máximo diario de '+names[1].toLowerCase()+' · '+format(Math.max(...raw[1]))+' el día '+(raw[1].indexOf(Math.max(...raw[1]))+1):'';
     const header='<div class="cuts-summary">'+names.map((n,i)=>{
       const missing=combined && totals[i]===null;
-      const periodLabel=missing ? observed[i].length+' de '+raw[i].length+' días · parcial' : 'días 1–'+raw[i].length;
+      const periodLabel=missing && !observed[i].length ? 'sin registro' :
+        missing ? observed[i].length+' de '+raw[i].length+' días · parcial' : 'días 1–'+raw[i].length;
       return '<div style="border-color:'+colors[i]+'"><small>'+n+' · '+periodLabel+'</small><strong>'+format(missing?strictSum(observed[i]):totals[i])+'</strong>'+breakdown(i)+'</div>';
     }).join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+(partial?'Faltan días para comparar los totales':change(...totals)+' en volumen')+'</small></div></div>';
     const extent=partial ? 'Cobertura parcial' : historical && !matched ? 'Cierre mensual' : 'Corte · día '+size;
@@ -435,7 +436,8 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       if (mixed && summed) info.push('El acumulado continúa al cambiar de plataforma. El color identifica la fuente de cada día.');
       raw.forEach((a,j)=>{
         const gaps=a.flatMap((v,i)=>v===null?[i+1]:[]);
-        if (gaps.length) info.push(names[j]+' sin registro los días '+gaps.join(', ')+'. El subtotal incluye únicamente los días disponibles.');
+        if (gaps.length===a.length) info.push('Sin registro diario de Thor en '+names[j].toLowerCase()+'. No se calcula la variación mensual.');
+        else if (gaps.length) info.push(names[j]+' sin registro los días '+gaps.join(', ')+'. El subtotal incluye únicamente los días disponibles.');
       });
     } else if (historical && periods.some(p=>p.genesysUnavailable)) {
       info.push('No se pudo cargar la serie histórica de Genesys. Se muestra el indicador seleccionado sin combinar fuentes.');
