@@ -199,7 +199,7 @@ function tipificationsMarkupV1(view, state) {
   const reconciliation = view.source.reconciliation || {};
   const reconciliationText = finite(reconciliation.observedMtd) && finite(reconciliation.observedDaily) ? 'Conciliación de la fuente sin filtros: acumulado mensual observado ' + number(reconciliation.observedMtd) + '; suma diaria observada ' + number(reconciliation.observedDaily) + '; diferencia diaria − mensual ' + (finite(reconciliation.difference) && reconciliation.difference > 0 ? '+' : '') + number(reconciliation.difference) + '. ' + (reconciliation.reconciled === true ? 'Conciliado.' : 'No conciliado; se conservan ambos resultados sin ajustar.') : 'Conciliación entre acumulado mensual y días: N/D.';
   const difference = view.sourceKey === 'thor' && finite(view.distributionDifference) ? '<p>Diferencia entre el conteo de distribución del filtro y las conversaciones etiquetadas: <strong>' + safe((view.distributionDifference > 0 ? '+' : '') + number(view.distributionDifference)) + '</strong>. Son medidas de distinto alcance; no se fuerza su igualdad.</p>' : '';
-  return opening + filters + (view.comparison ? dailyChart : '') + comparison + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div>' + (view.comparison ? '' : dailyChart) + '</div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality"><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
+  return opening + filters + (view.comparison ? dailyChart : '') + comparison + visitBreakdownV1(view) + '<div class="tip1-kpis">' + metrics + '</div><div class="tip1-charts"><div class="card"><h3>Principales tipificaciones</h3><p class="tip1-muted">Diez categorías con mayor conteo observado. Agrupadas por tipificación.</p>' + (ranking || '<p class="tip1-muted">Sin categorías en este filtro.</p>') + '</div>' + (view.comparison ? '' : dailyChart) + '</div><div class="card"><h3>Detalle completo de tipificaciones</h3><div class="tip1-search"><label for="tip1-search">Buscar en la tabla<input type="search" id="tip1-search" value="' + safe(state.search) + '" placeholder="Tipificación, código, cola o canal" autocomplete="off"></label><span id="tip1-table-count" aria-live="polite"></span></div><div id="tip1-table-host"></div><p class="tip1-muted">Los porcentajes mantienen el denominador del filtro. La búsqueda solo limita las filas mostradas.</p></div><details class="card tip1-quality"><summary>Fuente, alcance y calidad</summary><p>' + safe(distributionNote) + '</p>' + difference + '<p class="tip1-muted">Fuente: ' + safe(view.source.source || sourceName) + '. Corte disponible: ' + safe(date(view.first) + ' – ' + date(view.last)) + '. Los datos corresponden a un snapshot, no a una consulta en vivo.</p><p>' + safe(reconciliationText) + '</p>' + (view.notes.length ? '<ul>' + view.notes.map(note => '<li>' + safe(note) + '</li>').join('') + '</ul>' : '<p>Sin observaciones adicionales de cobertura en el rango seleccionado.</p>') + '</details></section>';
 }
 
 function tipificationsTableV1(view, query) {
@@ -218,6 +218,20 @@ function tipificationsTableV1(view, query) {
     return '<tr>' + name + (view.sourceKey === 'genesys' ? '<td>' + safe(({voice:'Llamadas',message:'Mensajes',email:'Correo',chat:'Chat'})[row.channel] || row.channel) + '</td><td>' + safe(row.queue) + '</td>' + value + '<td class="tip1-num">' + safe(number(row.handled)) + '</td><td class="tip1-num">' + safe(number(row.tmo) + (row.tmo === null ? '' : ' s')) + '</td><td class="tip1-num">' + safe(number(row.acwSeconds) + (row.acwSeconds === null ? '' : ' s')) + '</td>' : value + '<td class="tip1-num">' + safe(number(row.transferred)) + '</td>') + '</tr>';
   }).join('');
   return {count: rows.length, total: view.rows.length, html: rows.length ? '<div class="tablewrap tip1-table-scroll" role="region" aria-label="Detalle de tipificaciones" tabindex="0"><table data-ui1-decorated="true"><thead><tr>' + headers.map(header => '<th scope="col">' + safe(header) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table></div>' : '<p class="tip1-empty" role="status">' + (q ? 'No hay filas que coincidan con la búsqueda.' : 'No hay filas disponibles para este filtro.') + '</p>'};
+}
+
+function visitBreakdownV1(view){
+  if(view.sourceKey!=='thor'||view.comparison)return '';
+  const total=view.ranking.find(r=>r.id==='estatus_visita');
+  const valid=r=>r&&Number.isFinite(r.count)&&r.count>0&&Number.isFinite(r.transferred)&&r.transferred>=0&&r.transferred<=r.count;
+  if(!valid(total))return '';
+  const fmt=n=>n.toLocaleString('es-VE',{maximumFractionDigits:1});
+  const line=(label,r)=>{
+    const share=100*r.transferred/r.count;
+    return '<tr><th scope="row">'+label+'</th><td>'+fmt(r.count)+'</td><td>'+fmt(r.transferred)+'</td><td>'+fmt(r.count-r.transferred)+'</td><td><div style="display:flex;align-items:center;gap:12px"><span style="width:100px;height:9px;background:#099884;border-radius:5px;overflow:hidden"><span style="display:block;background:#618bc7;height:100%;width:'+share+'%"></span></span>'+fmt(share)+' %</div></td></tr>';
+  };
+  const days=view.daily.map(d=>{const r=d.report?.rows?.find(x=>x.id==='estatus_visita');return valid(r)?line(d.date.slice(8)+'/'+d.date.slice(5,7),r):''}).join('');
+  return '<div class="card"><h3>Estatus de visita</h3><p>De '+fmt(total.count)+' registros, '+fmt(total.count-total.transferred)+' quedaron sin transferencia ('+fmt(100*(total.count-total.transferred)/total.count)+' %). El desglose no distingue resoluciones de abandonos.</p><div style="overflow:auto"><table><thead><tr><th>Día</th><th>Total</th><th><span style="color:#618bc7">●</span> Transferidos</th><th><span style="color:#099884">●</span> Sin transferencia</th><th>% transferido</th></tr></thead><tbody>'+days+'</tbody><tfoot>'+line('Período',total)+'</tfoot></table></div><small>Solo días con registros de estatus de visita y transferencias informadas. El total corresponde al rango seleccionado.</small></div>';
 }
 
 function equivalentCutsPanel(host, cuts, current, history, choice, selectedPeriod) {
@@ -262,47 +276,56 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       return matches.length ? strictSum(matches.map(row => row.count)) : 0;
     });
   }
+  const mode=document.createElement('select');
+  mode.setAttribute('aria-label','Vista del gráfico');
+  mode.add(new Option('Por día','daily'));
+  mode.add(new Option('Acumulado','sum'));
+  mode.value=choice.mode||'daily';
+  label.after(mode);
+  mode.onchange=()=>{choice.mode=mode.value;draw()};
   function draw() {
-    const values = months.map(series), size = values[0].length;
-    const x = i => 48 + 530 * i / Math.max(1,size-1);
-    const peak = Math.max(1,...values.flat().filter(Number.isFinite));
-    const magnitude = 10 ** Math.floor(Math.log10(peak / 4));
-    const step = Math.max(1, [1,2,5,10].find(n => n*magnitude >= peak/4) * magnitude);
-    const max = Math.ceil(peak/step)*step;
-    const y = v => 150 - 121 * v / max;
-    const colors = ['#428bc1','#129879'];
-    const lines = values.map((points,k) => {
-      let active = false, path = '', dots = '';
-      points.forEach((v,i) => {
-        if (!Number.isFinite(v)) { active=false; return; }
-        path += (active?' L':' M') + x(i) + ' ' + y(v); active=true;
-        dots += '<circle cx="'+x(i)+'" cy="'+y(v)+'" r="3" fill="'+colors[k]+'"><title>'+names[k]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
+    const raw=months.map(series), size=raw[0].length, summed=mode.value==='sum';
+    const values=summed ? raw.map(a=>a.map((_,i)=>strictSum(a.slice(0,i+1)))) : raw;
+    const totals=raw.map(strictSum), support=['voice','message'].includes(choice.metric);
+    const signed=n=>Number.isFinite(n)?(n>0?'+':'')+format(n):'N/D';
+    const delta=(a,b)=>[a,b].every(Number.isFinite)&&a>0?signed(100*(b-a)/a)+' %':'N/D';
+    const change=(a,b,unit='')=>[a,b].every(Number.isFinite)?signed(b-a)+unit:'N/D';
+    const pct=n=>Number.isFinite(n)?format(n)+' %':'N/D';
+    const supportValues=k=>months.map(m=>m.support?.[choice.metric]?.[k]??null);
+    const row=(title,pair,rate=false)=>'<tr><th scope="row">'+title+'</th>'+pair.map(n=>'<td>'+(rate?pct(n):format(n))+'</td>').join('')+'<td>'+change(...pair,rate?' pp':'')+'</td><td>'+(rate?'—':delta(...pair))+'</td></tr>';
+    let rows=row(options[choice.metric]+' · suma diaria',totals);
+    if(support){
+      const offered=supportValues('offered');
+      if(offered.some((n,i)=>Number.isFinite(n)&&n!==totals[i]))rows+=row('Ofrecidas · reporte del período',offered);
+      rows+=row('SLA',supportValues('sla'),true)+row('Abandono / ofrecidas',supportValues('abandonment'),true);
+    }
+    const peak=Math.max(1,...values.flat().filter(Number.isFinite)),base=10**Math.floor(Math.log10(peak/4));
+    const step=Math.max(1,[1,2,2.5,5,10].find(n=>n*base>=peak/4)*base),top=Math.ceil(peak/step)*step;
+    const x=i=>size===1?370:66+634*i/(size-1),y=v=>190-156*v/top;
+    const colors=['#618bc7','#099884'];
+    const grid=Array.from({length:Math.round(top/step)+1},(_,i)=>'<path d="M66 '+y(i*step)+'H700" stroke="currentColor" opacity=".14"/><text x="58" y="'+(y(i*step)+4)+'" text-anchor="end">'+format(i*step)+'</text>').join('');
+    const lines=values.map((a,j)=>{
+      let path='',dots='',join=false;
+      a.forEach((v,i)=>{
+        if(!Number.isFinite(v)){join=false;return}
+        path+=(join?'L':'M')+x(i)+' '+y(v);join=true;
+        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===size-1?5:3.3)+'" fill="'+colors[j]+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+'</title></circle>';
       });
-      return '<path d="'+path+'" fill="none" stroke="'+colors[k]+'" stroke-width="3" '+(k?'':'stroke-dasharray="6 3"')+'/>'+dots;
+      return '<path d="'+path+'" fill="none" stroke="'+colors[j]+'" stroke-width="3" '+(j?'':'stroke-dasharray="6 4"')+'/>'+dots;
     }).join('');
-    const delta = (before,after,rate) => !Number.isFinite(before)||!Number.isFinite(after)||(!rate&&before===0) ? 'N/D' : format(rate?after-before:100*(after-before)/before)+(rate?' pp':' %');
-    const row = (name,nums,rate=false) => '<tr><th>'+name+'</th>'+nums.map(n=>'<td>'+format(n)+(rate&&Number.isFinite(n)?' %':'')+'</td>').join('')+'<td>'+format(nums.every(Number.isFinite)?nums[1]-nums[0]:null)+(rate&&nums.every(Number.isFinite)?' pp':'')+'</td><td>'+delta(...nums,rate)+'</td></tr>';
-    const totals = values.map(strictSum);
-    let rows = row(options[choice.metric]+' · suma diaria',totals);
-    if (['message','voice'].includes(choice.metric)) {
-      for (const [key,text] of [['sla','SLA'],['abandonment','Abandono / ofrecidas']]) rows += row(text,months.map(m=>m.support[choice.metric][key]),true);
+    const ticks=raw[0].map((_,i)=>size<=16||i===0||i===size-1||((i+1)%3===0&&size-i>2)?'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>':'').join('');
+    const title=options[choice.metric]+(summed?' · acumulado':' · por día');
+    const legend=names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
+    const note=raw[1].every(Number.isFinite)&&Math.max(...raw[1])>0? 'Máximo diario de '+names[1].toLowerCase()+' · '+format(Math.max(...raw[1]))+' el día '+(raw[1].indexOf(Math.max(...raw[1]))+1):'';
+    const header='<div class="cuts-summary">'+names.map((n,i)=>'<div style="border-color:'+colors[i]+'"><small>'+n+' · días 1–'+size+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+change(...totals)+' en volumen</small></div></div>';
+    const graph='<div style="overflow-x:auto"><svg viewBox="0 0 730 226" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:500px;max-height:325px"><g fill="currentColor" font-size="12">'+grid+ticks+'<path d="M'+x(size-1)+' 24V190" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="16" text-anchor="end">Corte · día '+size+'</text></g>'+lines+'</svg></div>';
+    const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
+    chart.innerHTML=header+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+'<p>'+note+'</p>'+table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',values[0].map((v,i)=>row(i+1,[v,values[1][i]])).join(''))+'</details>';
+    if(choice.metric==='thor'){
+      const coverage=document.createElement('p');
+      coverage.textContent='Recontactos después de Thor · '+months.map((m,i)=>names[i]+' '+format(m.recontacts)+(m.recontacts===null&&m.customerReason?' ('+m.customerReason+')':'')).join(' · ');
+      chart.append(coverage);
     }
-    const ticks = Array.from({length:size},(_,i)=>i+1).filter(n=>size<=10 || n===1 || n===size || (n%5===0 && size-n>1));
-    const grid = Array.from({length:1+Math.round(max/step)}, (_,i)=>{
-      const v=i*step, pos=y(v);
-      return '<line x1="48" x2="579" y1="'+pos+'" y2="'+pos+'" stroke="currentColor" opacity=".15"/><text x="43" y="'+(pos+4)+'" text-anchor="end">'+format(v)+'</text>';
-    }).join('');
-    const summary = '<div class="cuts-summary">'+months.map((m,i)=>'<div><small>'+names[i]+' · días 1–'+size+'</small><strong>'+format(totals[i])+'</strong></div>').join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals,false)+'</strong></div></div>';
-    chart.innerHTML=summary+'<p>Días 1 al '+size+' de '+names.join(' y ')+' · hora de Caracas</p><p><b style="color:'+colors[0]+'">┄ '+names[0]+'</b>　<b style="color:'+colors[1]+'">━ '+names[1]+'</b></p><svg viewBox="0 0 600 180" role="img" aria-label="Comparación diaria por mes en el indicador seleccionado" style="width:100%;max-height:280px"><g fill="currentColor" font-size="11">'+grid+ticks.map(n=>'<text x="'+x(n-1)+'" y="171" text-anchor="middle">'+n+'</text>').join('')+'</g><path d="M48 29V150H580" fill="none" stroke="currentColor" opacity=".3"/>'+(size>=5?'<path d="M'+x(4)+' 21V150" stroke="currentColor" stroke-dasharray="3 4"/><text x="'+x(4)+'" y="15" text-anchor="middle" font-size="10" fill="currentColor">Corte · día 5</text>':'')+lines+'</svg><div style="overflow:auto"><table><thead><tr><th>Indicador</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación</th></tr></thead><tbody>'+rows+'</tbody></table></div><details><summary>Valores diarios</summary><table><tr><th>Día</th><th>'+names[0]+'</th><th>'+names[1]+'</th></tr>'+values[0].map((v,i)=>'<tr><td>'+(i+1)+'</td><td>'+format(v)+'</td><td>'+format(values[1][i])+'</td></tr>').join('')+'</table></details>';
-    const unavailable=names.filter((_,i)=>!values[i].some(Number.isFinite));
-    if (unavailable.length) {
-      const notice=document.createElement('p');
-      notice.textContent=options[choice.metric]+' · Sin serie diaria disponible para '+unavailable.join(' y ')+'.';
-      chart.prepend(notice);
-    }
-    const coverage=document.createElement('p');
-    coverage.textContent='Recontactos después de Thor · '+months.map((m,i)=>names[i]+' '+format(m.recontacts)+(m.recontacts===null&&m.customerReason?' ('+m.customerReason+')':'')).join(' · ');
-    chart.append(coverage);
   }
   picker.onchange=()=>{choice.metric=picker.value;draw();};
   draw();
