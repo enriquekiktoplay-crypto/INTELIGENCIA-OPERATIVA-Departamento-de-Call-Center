@@ -1,5 +1,5 @@
 /* Presentation and navigation only. Operational values and credentials stay encrypted. */
-function installInterfaceUpdateV1(snapshot) {
+function installInterfaceUpdateV1(snapshot,duty=null) {
   if (document.getElementById('interface-update-v1-style')) return;
   const host = document.getElementById('content');
   const menu = document.getElementById('nav');
@@ -12,6 +12,27 @@ function installInterfaceUpdateV1(snapshot) {
   const style = document.createElement('style');
   style.id = 'interface-update-v1-style';
   style.textContent = `
+  #tn-roster{display:grid;gap:16px;margin:0 0 16px;min-width:0}
+  #tn-roster .card{margin:0;min-width:0}
+  #tn-roster .tn-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-block:14px}
+  #tn-roster .tn-weekday{text-align:center;color:var(--ui1-muted);font-weight:600}
+  #tn-roster .tn-date{display:grid;gap:3px;justify-items:start;min-width:0;text-align:left;padding:9px;border-radius:8px;border:1px solid var(--ui1-border);background:var(--ui1-soft);color:var(--ui1-text);cursor:pointer;font-size:13px;line-height:1.4}
+  #tn-roster .tn-date strong{font-size:16px}
+  #tn-roster .tn-date small{font-size:12px;color:var(--ui1-muted)}
+  #tn-roster .tn-other{border-style:dashed;background:transparent;color:var(--ui1-muted)}
+  #tn-roster .tn-weekend strong,#tn-roster .tn-hot{color:var(--ui1-accent)}
+  #tn-roster .tn-mark small{color:#422900;background:#ffe39a;padding:1px 4px;border-radius:4px}
+  #tn-roster .tn-date:is(:hover,:focus-visible,[aria-pressed=true]){outline:2px solid var(--ui1-accent);outline-offset:-2px;background:color-mix(in srgb,var(--ui1-accent) 10%,var(--ui1-surface))}
+  #tn-roster .tn-day-info{padding:14px;border-left:3px solid var(--ui1-accent);background:var(--ui1-soft);line-height:1.6}
+  #tn-roster .tn-day-info p{margin:5px 0}
+  #tn-roster .tn-muted{font-size:13px;color:var(--ui1-muted);margin:8px 0}
+  #tn-roster .tn-groups{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #tn-roster .tn-group{border-top:2px solid var(--ui1-border);padding:10px;background:var(--ui1-soft);break-inside:avoid}
+  #tn-roster .tn-group ul{list-style:none;margin:8px 0 0;padding:0;line-height:1.8}
+  #tn-roster a{color:var(--ui1-accent)}
+  #tn-roster .tn-short{display:none}
+  @media(max-width:850px){#tn-roster .tn-cal{gap:3px}#tn-roster .tn-date{padding:6px 2px;justify-items:center;font-size:12px}#tn-roster .tn-date strong{font-size:14px}#tn-roster .tn-date small{font-size:11px}#tn-roster .tn-full{display:none}#tn-roster .tn-short{display:inline}#tn-roster .tn-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
+  @media print{#tn-roster .tn-date{padding:5px}#tn-roster .tn-groups{grid-template-columns:repeat(3,1fr)}#tn-roster .tn-cal{break-inside:avoid}#tn-roster .tn-date.tn-mark small{font-weight:800;text-decoration:underline}}
   :root{--ui1-surface:#fff;--ui1-soft:#f5f8fb;--ui1-border:#dce5ed;--ui1-text:#183048;--ui1-muted:#536b80;--ui1-accent:#087e60;--ui1-header:#f4f7fbeF;--ui1-shadow:0 3px 16px #18304806;--ui1-sidebar:248px;--bg:#f4f7fb;--muted:#536b80;--card:#fff}
   html[data-theme=dark]{--ui1-surface:#17283c;--ui1-soft:#1d3046;--ui1-border:#354b62;--ui1-text:#e8f0f7;--ui1-muted:#afc1d2;--ui1-accent:#53dbb1;--ui1-header:#0f1c2ceF;--ui1-shadow:none;--bg:#0f1c2c;--muted:#afc1d2;--card:#17283c}
   .incident-controls,.incident-list{display:flex;gap:12px;flex-wrap:wrap}.incident-controls label{display:grid;gap:4px}.incident-controls select{color:inherit;background:var(--ui1-surface);padding:8px;border:1px solid var(--ui1-border);border-radius:6px}.incident-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.incident-item{border:1px solid var(--ui1-border);border-radius:8px;padding:14px}.incident-item h4{font-size:16px;margin:5px 0}.incident-item small{color:var(--ui1-muted)}.incident-item p{line-height:1.5}
@@ -186,7 +207,7 @@ function installInterfaceUpdateV1(snapshot) {
     'Personal':'Estructura organizacional e inventario de usuarios.',
     'Personal de Soporte':'Estructura organizacional e inventario de usuarios.',
     'Clientes y sedes':'Bases de clientes y comparativas por sede.',
-    'Guardias y horarios':'Jornadas y programación de referencia.',
+    'Guardias y horarios':'Calendario de agentes, turnos nocturnos y responsables de fin de semana.',
     'Odoo':'Tickets y cobertura de la información disponible.',
     'WhatsApp':'Histórico de mensajería y referencias de consumo.',
     'Gestión financiera':'Facturación, conciliaciones y escenarios.',
@@ -199,7 +220,7 @@ function installInterfaceUpdateV1(snapshot) {
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
     'Personal':'Vista de estructura e inventario. Los cortes de cada fuente se indican en sus secciones.',
     'Personal de Soporte':'Vista de estructura e inventario. Los cortes de cada fuente se indican en sus secciones.',
-    'Guardias y horarios':'Programación de referencia: jornadas y guardias de noviembre de 2026. El selector mensual no cambia esta programación.',
+    'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de diciembre. Recarga la página. Se muestran las jornadas de referencia.':duty?'Diciembre de 2026 · Turnos de agentes y responsables de noviembre y diciembre. El calendario tiene su propio selector de día.':'Jornadas y guardias de noviembre de 2026.',
     'Control de información':'Control del último corte disponible y archivo de referencias. El alcance se indica en cada fuente.'
   };
   const annualOption = Array.from(periodControl.options).find(o => o.value === 'annual');
@@ -311,6 +332,84 @@ function installInterfaceUpdateV1(snapshot) {
     const quality=host.querySelector('#quality-notice-v2');if(quality&&quality.parentElement===host)quality.after(bar);else host.prepend(bar);
   }
 
+  let selectedDutyDay = '';
+  function showDutyCalendar() {
+    if (currentPage !== 'Guardias y horarios' || !duty || duty.unavailable || host.querySelector('#adminForm42,#tn-roster')) return;
+    const {days,teams,weekends} = duty;
+    const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const fmt = (date,opts) => new Intl.DateTimeFormat('es-VE',{timeZone:'UTC',...opts}).format(new Date(date+'T12:00:00Z'));
+    const full = date => fmt(date,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    const short = date => fmt(date,{day:'numeric',month:'short'});
+    const roles = ['Supervisión','Nivel 2','Genesys'];
+    const root = node('div');root.id='tn-roster';
+    const section = title => {
+      const card=node('section','card');card.append(node('h3','',title));root.append(card);return card;
+    };
+    const contact = (cell,p) => {
+      cell.append(node('span','',p.name));
+      if (/^58\d{10}$/.test(p.phone||'')) {
+        const tel=node('a','','+'+p.phone);tel.href='tel:+'+p.phone;
+        cell.append(node('br'),tel);
+      }
+    };
+    const calendar=section('Guardias de agentes · Diciembre de 2026');
+    calendar.append(node('p','tn-muted','Selecciona una fecha para ver quién está de guardia. N1 y N2 identifican a los equipos nocturnos. El color ámbar señala las fechas destacadas en el cronograma.'));
+    const grid=node('div','tn-cal'), info=node('div','tn-day-info');
+    info.setAttribute('aria-live','polite');
+    for(const title of ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom']) grid.append(node('span','tn-weekday',title));
+    const controls=[];
+    function select(day) {
+      selectedDutyDay=day.date;
+      controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(days[i].date===day.date)));
+      const dutyWeekend=weekends.find(w=>w.sat===day.date||w.sun===day.date);
+      info.replaceChildren(node('strong','tn-hot',full(day.date)));
+      info.append(node('p','','Equipo '+day.team+' · '+teams[day.team].join(', ')));
+      info.append(node('p','','Noche '+day.night+' · '+teams[day.night].join(', ')));
+      if(dutyWeekend)info.append(node('p','',dutyWeekend.people.map((p,i)=>roles[i]+' · '+p.name).join('   /   ')));
+    }
+    days.forEach((day,i)=>{
+      const other=!day.date.startsWith('2026-12-');
+      const btn=node('button','tn-date'+(other?' tn-other':'')+(i%7>4?' tn-weekend':'')+(day.marked?' tn-mark':''));
+      btn.type='button';
+      btn.setAttribute('aria-label',full(day.date)+', equipo '+day.team+', noche '+day.night+(day.marked?', fecha destacada':''));
+      if(day.date===today)btn.setAttribute('aria-current','date');
+      const title=node('strong','',String(Number(day.date.slice(-2))));
+      if(other)title.append(node('span','tn-full',day.date.startsWith('2026')?' nov':' ene'));
+      const team=node('span'),night=node('small');
+      team.append(node('span','tn-full','Equipo '),node('span','',day.team));
+      night.append(node('span','tn-full','Noche '),node('span','tn-short','N'),node('span','',String(day.night)));
+      btn.append(title,team,night);
+      btn.addEventListener('click',()=>select(day));
+      controls.push(btn);grid.append(btn);
+    });
+    calendar.append(grid,info);
+    select(days.find(d=>d.date===(selectedDutyDay||today)) || days[1]);
+    const guard=section('Responsables de fin de semana · Noviembre y diciembre');
+    const next=weekends.find(w=>w.sun>=today);
+    if(next && today>='2026-11-01')guard.append(node('p','tn-hot',(today>=next.sat?'En curso':'Próxima guardia')+' · '+short(next.sat)+' – '+short(next.sun)+' · '+next.people.map(p=>p.name).join(' / ')));
+    const table=node('table'),head=node('thead'),body=node('tbody'),tr=node('tr');
+    for(const label of ['Sábado y domingo','Equipo',...roles])tr.append(node('th','',label));
+    head.append(tr);table.append(head,body);
+    for(const w of [...weekends.slice(4),...weekends.slice(0,4)]){
+      const row=node('tr');
+      row.append(node('th',w===next?'tn-hot':'',short(w.sat)+' – '+short(w.sun)),node('td','',w.team));
+      w.people.forEach(person=>{const cell=node('td');contact(cell,person);row.append(cell);});
+      body.append(row);
+    }
+    guard.append(table);
+    const roster=section('Integrantes por jornada · Diciembre');
+    const columns=node('div','tn-groups');
+    for(const k of ['A','B','C','1','2','am']){
+      const title=k==='am'?'Jornada de las 7 a. m.':(k==='1'||k==='2'?'Noche ':'Equipo ')+k;
+      const group=node('div','tn-group'),list=node('ul');
+      group.append(node('strong','',title+' · '+teams[k].length),list);
+      teams[k].forEach(name=>list.append(node('li','',name)));columns.append(group);
+    }
+    roster.append(columns,node('p','tn-muted','Datos del cronograma de agentes de diciembre y la programación de responsables de fin de semana. Las jornadas generales se conservan como referencia.'));
+    const context=host.querySelector('#ui1-view-context');
+    if(context)context.after(root);else host.prepend(root);
+  }
+
   function incidentFollowup() {
     const data=snapshot?.incidentFollowup;
     if (currentPage!=='Incidentes y proyectos' || !data || host.querySelector('#adminForm42,#incident-followup')) return;
@@ -358,7 +457,7 @@ function installInterfaceUpdateV1(snapshot) {
     periodControl.title=ownScope[currentPage]||'Seleccionar período de los reportes';
     const context=host.querySelector('#ui1-view-context');if(context)context.remove();
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
-    incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
+    showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
