@@ -1,5 +1,5 @@
 /* Presentation and navigation only. Operational values and credentials stay encrypted. */
-function installInterfaceUpdateV1(snapshot,duty=null) {
+function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
   if (document.getElementById('interface-update-v1-style')) return;
   const host = document.getElementById('content');
   const menu = document.getElementById('nav');
@@ -33,6 +33,44 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
   #tn-roster .tn-short{display:none}
   @media(max-width:850px){#tn-roster .tn-cal{gap:3px}#tn-roster .tn-date{padding:6px 2px;justify-items:center;font-size:12px}#tn-roster .tn-date strong{font-size:14px}#tn-roster .tn-date small{font-size:11px}#tn-roster .tn-full{display:none}#tn-roster .tn-short{display:inline}#tn-roster .tn-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
   @media print{#tn-roster .tn-date{padding:5px}#tn-roster .tn-groups{grid-template-columns:repeat(3,1fr)}#tn-roster .tn-cal{break-inside:avoid}#tn-roster .tn-date.tn-mark small{font-weight:800;text-decoration:underline}}
+  #tn-people{display:grid;gap:16px;min-width:0;font-size:13px;line-height:1.5}
+  #tn-people .card{margin:0;min-width:0;padding:18px}
+  #tn-people :is(h3,h4,p){margin:0}
+  #tn-people .pp-small{color:var(--ui1-muted);font-size:12px}
+  #tn-people .pp-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  #tn-people .pp-num{display:block;font-size:clamp(24px,2.4vw,34px);letter-spacing:-.04em;font-weight:750;line-height:1.18;margin:5px 0;font-variant-numeric:tabular-nums}
+  #tn-people .pp-metric:first-child{border-left:4px solid var(--ui1-accent)}
+  #tn-people .pp-metric:first-child .pp-num{color:var(--ui1-accent)}
+  #tn-people .pp-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+  #tn-people .pp-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  #tn-people button{cursor:pointer;color:var(--ui1-text);background:var(--ui1-soft);border:1px solid var(--ui1-border);border-radius:7px;font:inherit;padding:7px 11px}
+  #tn-people button:disabled{opacity:.5;cursor:default}
+  #tn-people button:focus-visible,#tn-people button:enabled:hover{border-color:var(--ui1-accent)}
+  #tn-people .pp-bar{display:grid;gap:9px;align-items:center;width:100%;grid-template-columns:minmax(120px,1.05fr) minmax(42px,1.65fr) 28px 51px;padding:7px 6px;background:transparent;border:1px solid transparent;text-align:left;min-height:38px;font-variant-numeric:tabular-nums}
+  #tn-people .pp-bar[aria-pressed=true]{background:var(--ui1-soft);border-color:var(--ui1-accent)}
+  #tn-people .pp-bar>strong,#tn-people .pp-bar>small{text-align:right}
+  #tn-people .pp-rail{height:9px;display:block;border-radius:5px;background:var(--ui1-soft);box-shadow:inset 0 0 0 1px var(--ui1-border)}
+  #tn-people .pp-fill{display:block;height:100%;border-radius:inherit;background:var(--ui1-accent);min-width:2px}
+  #tn-people .pp-sites .pp-fill{background:#5894cc}
+  #tn-people .pp-sites .pp-bar{min-height:25px;padding:2px 5px;font-size:12px}
+  #tn-people .pp-desc{font-size:12px;color:var(--ui1-muted);margin:12px 0 0;padding-top:10px;border-top:1px solid var(--ui1-border)}
+  #tn-people .pp-grid{display:grid;gap:10px;grid-template-columns:1.5fr repeat(4,1fr);margin-bottom:14px}
+  #tn-people label{min-width:0;font-size:12px;color:var(--ui1-muted);font-weight:600;display:grid;gap:5px}
+  #tn-people :is(select,input){min-width:0;width:100%;max-width:100%;background:var(--ui1-soft);color:var(--ui1-text);border:1px solid var(--ui1-border);font:inherit;font-weight:400;font-size:13px;min-height:38px;padding:8px;border-radius:7px}
+  #tn-people .pp-wrap{overflow:auto;border:1px solid var(--ui1-border);border-radius:8px;margin-top:10px}
+  #tn-people table{display:table;width:100%;min-width:720px;border-collapse:collapse;margin:0;font-size:12px}
+  #tn-people :is(td,th){padding:9px 11px;text-align:left;font-variant-numeric:tabular-nums;white-space:normal}
+  #tn-people .pp-tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  #tn-people .pp-tag{display:inline-block;background:var(--ui1-soft);padding:4px 8px;border:1px solid var(--ui1-border);border-radius:6px;font-size:12px}
+  #tn-people .pp-pager{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:12px}
+  #tn-people summary{cursor:pointer;font-weight:650;font-size:15px}
+  #tn-people details[open]>summary{margin-bottom:14px}
+  #tn-people .pp-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
+  #tn-people .pp-list>div{padding:8px 12px;background:var(--ui1-soft);border-radius:6px}
+  @media(max-width:1180px){#tn-people .pp-split{grid-template-columns:1fr}#tn-people .pp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#tn-people .pp-grid label:first-child{grid-column:1/-1}#tn-people .pp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:600px){#tn-people .card{padding:12px}#tn-people .pp-bar{grid-template-columns:108px minmax(14px,1fr) 22px 45px;gap:5px;font-size:12px}#tn-people .pp-stats{gap:8px}#tn-people .pp-sites .pp-bar{padding:6px 4px}#tn-people .pp-pager{gap:6px;font-size:12px}}
+  @media print{#tn-people .pp-pager,#tn-people .pp-grid,#tn-people .pp-reset{display:none}#tn-people .pp-split{grid-template-columns:1fr 1fr}#tn-people .pp-wrap{overflow:visible}#tn-people table{min-width:0}#tn-people .pp-fill{print-color-adjust:exact}#tn-people .pp-bar{display:grid!important}#tn-people .card{break-inside:auto}}
+  #tn-people button.pp-tag{font-size:12px;padding:4px 9px}#tn-people button.pp-tag[aria-pressed=true]{border-color:var(--ui1-accent);color:var(--ui1-accent)}
   :root{--ui1-surface:#fff;--ui1-soft:#f5f8fb;--ui1-border:#dce5ed;--ui1-text:#183048;--ui1-muted:#536b80;--ui1-accent:#087e60;--ui1-header:#f4f7fbeF;--ui1-shadow:0 3px 16px #18304806;--ui1-sidebar:248px;--bg:#f4f7fb;--muted:#536b80;--card:#fff}
   html[data-theme=dark]{--ui1-surface:#17283c;--ui1-soft:#1d3046;--ui1-border:#354b62;--ui1-text:#e8f0f7;--ui1-muted:#afc1d2;--ui1-accent:#53dbb1;--ui1-header:#0f1c2ceF;--ui1-shadow:none;--bg:#0f1c2c;--muted:#afc1d2;--card:#17283c}
   .incident-controls,.incident-list{display:flex;gap:12px;flex-wrap:wrap}.incident-controls label{display:grid;gap:4px}.incident-controls select{color:inherit;background:var(--ui1-surface);padding:8px;border:1px solid var(--ui1-border);border-radius:6px}.incident-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.incident-item{border:1px solid var(--ui1-border);border-radius:8px;padding:14px}.incident-item h4{font-size:16px;margin:5px 0}.incident-item small{color:var(--ui1-muted)}.incident-item p{line-height:1.5}
@@ -204,8 +242,8 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
     'Estados usuarios':'Presencia y enrutamiento, con su cobertura.',
     'Thor y Dakso':'Resultados de atención y evolución del canal virtual.',
     'Tipificaciones':'Motivos de atención de Thor y Genesys, con su cobertura y fechas.',
-    'Personal':'Estructura organizacional e inventario de usuarios.',
-    'Personal de Soporte':'Estructura organizacional e inventario de usuarios.',
+    'Personal':'Licencias por departamento, directorio y plantilla de Soporte.',
+    'Personal de Soporte':'Licencias por departamento, directorio y plantilla de Soporte.',
     'Clientes y sedes':'Bases de clientes y comparativas por sede.',
     'Guardias y horarios':'Calendario de agentes, turnos nocturnos y responsables de fin de semana.',
     'Odoo':'Tickets y cobertura de la información disponible.',
@@ -216,10 +254,13 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
     'Gestión regulatoria':'Referencias e información reportada.',
     'Control de información':'Cobertura, trazabilidad y calidad de las fuentes.'
   };
+  const personnelScope=staff?.unavailable?'No se pudo abrir el inventario de Genesys. Se muestra la referencia histórica.':staff?
+    'Genesys Cloud · '+new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(staff.date))+' · Hora de Venezuela · Una cuenta puede ser compartida.':
+    'Inventario histórico de referencia.';
   const ownScope = {
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
-    'Personal':'Vista de estructura e inventario. Los cortes de cada fuente se indican en sus secciones.',
-    'Personal de Soporte':'Vista de estructura e inventario. Los cortes de cada fuente se indican en sus secciones.',
+    'Personal':personnelScope,
+    'Personal de Soporte':personnelScope,
     'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de diciembre. Recarga la página. Se muestran las jornadas de referencia.':duty?'Diciembre de 2026 · Turnos de agentes y responsables de noviembre y diciembre. El calendario tiene su propio selector de día.':'Jornadas y guardias de noviembre de 2026.',
     'Control de información':'Control del último corte disponible y archivo de referencias. El alcance se indica en cada fuente.'
   };
@@ -469,6 +510,171 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
     if (frame.contentDocument?.readyState === 'complete') compact();
   }
 
+  function personnelPanel() {
+    if (!['Personal','Personal de Soporte'].includes(currentPage) || !staff || host.querySelector('#tn-people,#adminForm42')) return;
+    const context = host.querySelector('#ui1-view-context');
+    if (staff.unavailable) {
+      if (context) context.textContent='No se pudo abrir el inventario de Genesys. Los datos siguientes son la referencia histórica.';
+      return;
+    }
+    const root=node('div');root.id='tn-people';
+    const rows=staff.rows;
+
+    const collate=(a,b)=>a.localeCompare(b,'es',{numeric:true,sensitivity:'base'});
+    const unique=values=>Array.from(new Set(values)).sort(collate);
+    const profiles={cloudCX2:'Cloud CX 2',predictiveEngagementLicense:'Predictive Engagement',agentCopilotLicense:'Agent Copilot',gcSTAupgrade:'STA Upgrade',feebakVoice:'feebakVoice'};
+    const sku=k=>Object.hasOwn(profiles,k)?profiles[k]:k;
+    const accounts=rows.slice().sort((a,b)=>collate(a[1],b[1])||collate(a[2],b[2])||collate(a[0],b[0]));
+    const licenses=unique(rows.flatMap(r=>r[5]));
+    const bySku=k=>rows.filter(r=>r[5].includes(k)).length;
+    const sites=rows.filter(r=>r[1]==='Administración');
+    const divisions=unique(rows.map(r=>r[2]));
+    const other=rows.filter(r=>r[1]==='Home').length;
+    const focus=rows.filter(r=>['Administración','Fallas de Campo','Mercadeo','Ventas','Instalaciones'].includes(r[1])).length;
+    const counts=(list,col)=>unique(list.map(r=>r[col])).map(k=>[k,list.filter(r=>r[col]===k).length]).sort((a,b)=>b[1]-a[1]||collate(a[0],b[0]));
+    const percent=(value,total)=>new Intl.NumberFormat('es-VE',{minimumFractionDigits:1,maximumFractionDigits:1}).format(100*value/total)+' %';
+    const caption=t=>node('p','pp-small',t);
+    const heading=t=>{const h=node('div','pp-head');h.append(node('h3','',t));return h;};
+    const matrix=typeof teams!=='undefined'&&Array.isArray(teams)?teams:[];
+    const names=typeof roster!=='undefined'&&roster?roster:{};
+    const sum=matrix.reduce((s,r)=>s+Number(r[6]),0);
+    const stats=node('div','pp-stats');
+    for (const [label,value,detail] of [
+        ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+staff.excluded+' eliminadas excluidas'],
+        ['Divisiones de Genesys',divisions.length,unique(sites.map(r=>r[2])).length+' sedes de Administración'],
+        ['Licencias en cinco áreas',focus,'Administración, Mercadeo, Ventas, Instalaciones y Fallas de Campo'],
+        ['Plantilla de Soporte',sum||'N/D','Personas en la matriz interna · referencia independiente']
+    ]) {
+      const box=node('section','card pp-metric');box.append(node('strong','',label),node('span','pp-num',String(value)),caption(detail));stats.append(box);
+    }
+    const split=node('div','pp-split'),departments=node('section','card'),branches=node('section','card pp-sites');
+    const directory=node('section','card'),filters=node('div','pp-grid'),status=caption(''),pager=node('div','pp-pager');
+    status.setAttribute('aria-live','polite');
+    const control=(tag,label,id,parent=filters)=>{
+      const field=node('label','',label),el=node(tag);el.id='pp-'+id;field.htmlFor=el.id;field.append(el);parent.append(field);return el;
+    };
+    const setOptions=(el,all,values,format=x=>x)=>{
+      const before=el.value;el.replaceChildren();
+      for(const v of ['',...values]){const opt=node('option','',v?format(v):all);opt.value=v;el.append(opt);}
+      el.value=values.includes(before)?before:'';
+    };
+    const search=control('input','Buscar cuenta o persona','name');search.type='search';search.placeholder='Nombre, sede o etiqueta';
+    const dept=control('select','Departamento','dept'),division=control('select','División Genesys','division'),job=control('select','Cargo registrado','role'),product=control('select','Licencia o complemento','sku');
+    setOptions(dept,'Todos',unique(rows.map(r=>r[1])));
+    const role=r=>r[3]||'Sin registrar';
+    setOptions(job,'Todos',unique(rows.map(role)));
+    setOptions(product,'Todos',licenses,sku);
+    function divisionsForGroup(){
+      setOptions(division,'Todas',unique(rows.filter(r=>!dept.value||r[1]===dept.value).map(r=>r[2])));
+    }
+    divisionsForGroup();
+    const makeTable=(parent,labels,description)=>{
+      const wrap=node('div','pp-wrap'),t=node('table'),h=node('thead'),tr=node('tr'),body=node('tbody');
+      wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',description);
+      for(const label of labels){const th=node('th','',label);th.scope='col';tr.append(th);}
+      h.append(tr);t.append(h,body);wrap.append(t);parent.append(wrap);return body;
+    };
+    const addRow=(body,values)=>{
+      const tr=node('tr');
+      values.forEach((v,j)=>{const c=node(j?'td':'th','',String(v));if(!j)c.scope='row';tr.append(c);});
+      body.append(tr);
+    };
+    const action=(text,handler)=>{
+      const el=node('button','',text);el.type='button';el.addEventListener('click',handler);return el;
+    };
+    const title=heading('Directorio de cuentas');
+    const reset=action('Limpiar filtros',()=>{search.value=dept.value=division.value=job.value=product.value='';divisionsForGroup();update();});
+    reset.className='pp-reset';title.append(reset);
+    directory.append(title,filters,status);
+    const distribution=node('div','pp-tags');directory.append(distribution);
+    const body=makeTable(directory,['Cuenta de Genesys','Departamento','División original','Cargo','Área declarada','Licencia y complementos'],'Directorio filtrado');
+    const pageNote=caption(''),prev=action('Anterior',()=>{page--;render();}),next=action('Siguiente',()=>{page++;render();});
+    pager.append(prev,pageNote,next);directory.append(pager);
+    let page=0,visible=[];const pageSize=12,buttons=[];
+    function render(printAll=false){
+      const pages=Math.max(1,Math.ceil(visible.length/pageSize));
+      page=Math.min(pages-1,Math.max(0,page));
+      const start=printAll?0:page*pageSize,end=printAll?visible.length:Math.min(visible.length,start+pageSize);
+      body.replaceChildren();
+      for(const r of visible.slice(start,end))addRow(body,[r[0],r[1],r[2],role(r),r[4]||'—',r[5].map(sku).join(' · ')]);
+      status.textContent=visible.length?'Cuentas '+(start+1)+'–'+end+' de '+visible.length+' seleccionadas · '+rows.length+' activas en total':'No hay cuentas con estos filtros.';
+      prev.disabled=page===0;next.disabled=page>=pages-1;pager.hidden=pages===1;
+      pageNote.textContent='Página '+(page+1)+' de '+pages;
+    }
+    function update(){
+      const q=normalizeText(search.value.trim());
+      visible=accounts.filter(r=>(!dept.value||r[1]===dept.value)&&(!division.value||r[2]===division.value)&&(!job.value||role(r)===job.value)&&(!product.value||r[5].includes(product.value))&&normalizeText(r.slice(0,5).join(' ')).includes(q));
+      buttons.forEach(([b,k,col])=>b.setAttribute('aria-pressed',String((col===1?dept:division).value===k)));
+      distribution.replaceChildren();
+      const roles=new Map();
+      visible.forEach(r=>roles.set(role(r),(roles.get(role(r))||0)+1));
+      for(const [label,total] of [...roles].sort((a,b)=>b[1]-a[1])){
+        const chip=action((label==='Sin registrar'?'Sin cargo registrado':label)+' · '+total,()=>{
+          job.value=job.value===label?'':label;update();job.focus();
+        });
+        chip.className='pp-tag';chip.setAttribute('aria-pressed',String(job.value===label));
+        chip.title='Filtrar por cargo';distribution.append(chip);
+      }
+      page=0;render();
+    }
+    search.addEventListener('input',update);
+    dept.addEventListener('change',()=>{division.value='';divisionsForGroup();update();});
+    for(const el of [division,job,product])el.addEventListener('change',update);
+    function bars(parent,list,col){
+      const grouped=counts(list,col),max=grouped[0]?.[1]||1;
+      for(const [key,n] of grouped){
+        const b=action('',()=>{
+          const clear=(col===1?dept:division).value===key;
+          search.value=job.value=product.value=division.value='';
+          dept.value=col===1?(clear?'':key):'Administración';
+          divisionsForGroup();if(col===2&&!clear)division.value=key;
+          update();directory.scrollIntoView({block:'nearest'});
+        });
+        b.className='pp-bar';b.setAttribute('aria-label',key+' · '+n+' cuentas. Filtrar directorio');
+        const rail=node('span','pp-rail'),fill=node('span','pp-fill');fill.style.width=(100*n/max)+'%';rail.append(fill);
+        b.append(node('span','',key),rail,node('strong','',String(n)),node('small','pp-small',percent(n,list.length)));
+        parent.append(b);buttons.push([b,key,col]);
+      }
+    }
+    departments.append(heading('Licencias por departamento'),caption('Porcentaje de las '+rows.length+' cuentas activas. Selecciona una barra para filtrar el directorio.'));
+    bars(departments,rows,1);
+    departments.append(node('p','pp-desc','Mercadeo corresponde a Marketing. Home conserva '+other+' cuentas separadas. Cada cuenta figura una sola vez, aunque tenga varios productos.'));
+    branches.append(heading('Administración por sede'),caption('Porcentaje de las '+sites.length+' cuentas en divisiones territoriales.'));
+    bars(branches,sites,2);
+    branches.append(node('p','pp-desc','Se usa la división de Genesys aunque el área declarada sea distinta. Las cuentas genéricas pueden ser compartidas.'));
+    split.append(departments,branches);
+    const products=node('details','card'),tags=node('div','pp-tags');
+    products.append(node('summary','','Productos asignados y criterio de conteo'));
+    licenses.forEach(k=>tags.append(node('span','pp-tag',sku(k)+' · '+bySku(k))));
+    products.append(tags,caption('Cruce por identificador de usuario entre cuentas activas y licencias. Los complementos pueden coincidir en una cuenta. Estas asignaciones no determinan la facturación ni el total de empleados.'));
+    root.append(stats,split,directory,products);
+    if(matrix.length){
+      const support=node('details','card');support.append(node('summary','','Soporte técnico · '+sum+' integrantes por equipo y jornada'));
+      support.append(caption('Matriz interna de referencia. Las personas registradas y las cuentas con licencia son conteos independientes.'));
+      const teamFilter=control('select','Equipo de soporte','team',support);
+      setOptions(teamFilter,'Todos los equipos',matrix.map(r=>r[0]));
+      const teamsBody=makeTable(support,['Equipo','Coord.','Supervisión','Nivel 2','Nivel 1','Bequant','Por confirmar','Personas'],'Estructura por equipo');
+      const list=node('div','pp-list'),total=caption('');support.append(total,list);
+      function drawTeams(){
+        teamsBody.replaceChildren();list.replaceChildren();let count=0;
+        for(const r of matrix.filter(t=>!teamFilter.value||t[0]===teamFilter.value)){
+          const missing=Math.max(0,r[6]-r.slice(1,6).reduce((a,b)=>a+Number(b),0));
+          addRow(teamsBody,[r[0],...r.slice(1,6),missing,r[6]]);count+=Number(r[6]);
+          const tile=node('div');tile.append(node('strong','',r[0]+' · '+r[6]),node('p','',(names[r[0]]||[]).join(' · ')));list.append(tile);
+        }
+        total.textContent='Integrantes de la selección · '+count;
+      }
+      teamFilter.addEventListener('change',drawTeams);drawTeams();
+      const hours=Array.from(host.querySelectorAll('.card')).find(card=>card.querySelector('h3')?.textContent==='Cobertura operativa planificada');
+      if(hours)support.append(hours);
+      root.append(support);
+    }
+    update();
+    root.addEventListener('tn-print',()=>render(true));root.addEventListener('tn-screen',()=>render());
+    host.replaceChildren(root);
+    if(context)host.prepend(context);
+  }
+
   function refresh() {
     integrateStateFilters();
     scheduled=false;
@@ -480,7 +686,10 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
     periodControl.title=ownScope[currentPage]||'Seleccionar período de los reportes';
     const context=host.querySelector('#ui1-view-context');if(context)context.remove();
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
-    showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
+    personnelPanel();
+    if (!host.querySelector('#tn-people')) {
+      showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
+    }
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
@@ -490,13 +699,14 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
+    if(e.target.closest?.('#tn-people'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
-  window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
-  window.addEventListener('afterprint',()=>{printState.forEach(([el,open])=>{if(el.isConnected)el.open=open;});printState=[];printing=false;});
+  window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
+  window.addEventListener('afterprint',()=>{printState.forEach(([el,open])=>{if(el.isConnected)el.open=open;});printState=[];printing=false;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-screen'));});
   refresh();
 }
