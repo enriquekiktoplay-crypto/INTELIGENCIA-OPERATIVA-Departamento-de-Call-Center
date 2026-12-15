@@ -447,7 +447,30 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
     section.append(controls,summary,list);host.prepend(section);
   }
 
+  // El histórico de noviembre trae su propia cabecera dentro del iframe.
+  // Conservar el botón original para mantener su exportación y los filtros activos.
+  const stateFrames = new WeakSet();
+  function integrateStateFilters() {
+    if (currentPage !== 'Estados usuarios') return;
+    const frame = host.querySelector('iframe#usersStates41');
+    if (!frame || stateFrames.has(frame)) return;
+    stateFrames.add(frame);
+    const compact = () => {
+      const doc = frame.contentDocument;
+      const banner = doc?.querySelector('body > header');
+      const filters = doc?.querySelector('main > .filters');
+      const csv = banner?.querySelector('button#export');
+      if (!filters || !csv) return;
+      filters.append(csv);
+      filters.parentElement.style.paddingTop = '0';
+      banner.remove();
+    };
+    frame.addEventListener('load', compact, true);
+    if (frame.contentDocument?.readyState === 'complete') compact();
+  }
+
   function refresh() {
+    integrateStateFilters();
     scheduled=false;
     const page=currentPage === 'Personal de Soporte'?'Personal':currentPage;
     buttons.forEach(b=>{const active=(b.dataset.ui1Label||buttonLabel(b))===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
@@ -465,7 +488,7 @@ function installInterfaceUpdateV1(snapshot,duty=null) {
   }
   function queueRefresh(){if(scheduled)return;scheduled=true;requestAnimationFrame(refresh);}
   const previousShow=show;
-  show=function(){const previousPage=currentPage;const result=previousShow.apply(this,arguments);if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
+  show=function(){const previousPage=currentPage;const result=previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
