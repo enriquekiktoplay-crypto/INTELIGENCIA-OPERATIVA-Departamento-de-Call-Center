@@ -1,5 +1,5 @@
 /* Presentation and navigation only. Operational values and credentials stay encrypted. */
-function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
+function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null) {
   if (document.getElementById('interface-update-v1-style')) return;
   const host = document.getElementById('content');
   const menu = document.getElementById('nav');
@@ -71,6 +71,40 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
   @media(max-width:600px){#tn-people .card{padding:12px}#tn-people .pp-bar{grid-template-columns:108px minmax(14px,1fr) 22px 45px;gap:5px;font-size:12px}#tn-people .pp-stats{gap:8px}#tn-people .pp-sites .pp-bar{padding:6px 4px}#tn-people .pp-pager{gap:6px;font-size:12px}}
   @media print{#tn-people .pp-pager,#tn-people .pp-grid,#tn-people .pp-reset{display:none}#tn-people .pp-split{grid-template-columns:1fr 1fr}#tn-people .pp-wrap{overflow:visible}#tn-people table{min-width:0}#tn-people .pp-fill{print-color-adjust:exact}#tn-people .pp-bar{display:grid!important}#tn-people .card{break-inside:auto}}
   #tn-people button.pp-tag{font-size:12px;padding:4px 9px}#tn-people button.pp-tag[aria-pressed=true]{border-color:var(--ui1-accent);color:var(--ui1-accent)}
+  #tn-sla{--sl-grid:var(--ui1-border);--sl-highlight:var(--ui1-accent);min-width:0;max-width:100%}
+  #tn-sla .sl-head{display:flex;flex-wrap:wrap;align-items:start;gap:12px;justify-content:space-between}
+  #tn-sla h3{margin:0 0 5px;font-size:16px}
+  #tn-sla p{font-size:12px;color:var(--ui1-muted);margin:5px 0;line-height:1.55}
+  #tn-sla .sl-chip{font-size:12px;background:var(--ui1-soft);color:var(--ui1-text);padding:6px 10px;border:1px solid var(--sl-grid);border-radius:7px}
+  #tn-sla .sl-flex{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,25%);gap:22px;align-items:center;margin:15px 0}
+  #tn-sla .sl-view{min-width:0;overflow:auto}
+  #tn-sla .sl-view svg{display:block;width:100%;min-width:660px;max-width:none;height:auto;overflow:visible;font:12px system-ui;color:var(--ui1-muted)}
+  #tn-sla .sl-readout{padding-left:16px;border-left:1px solid var(--sl-grid)}
+  #tn-sla .sl-month{display:block;margin:0 0 8px;color:var(--ui1-text);font-size:14px}
+  #tn-sla .sl-row{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:8px;padding:7px 0;font-size:12px;border-bottom:1px solid var(--sl-grid)}
+  #tn-sla .sl-row:last-child{border:0}
+  #tn-sla .sl-row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+  #tn-sla .sl-dot{display:block;width:10px;height:10px;border-radius:50%;background:var(--sl-color);print-color-adjust:exact}
+  #tn-sla .sl-row.is-empty{color:var(--ui1-muted)}
+  #tn-sla .sl-row.is-empty .sl-dot{background:transparent;border:2px solid var(--sl-color)}
+  #tn-sla .sl-hit{cursor:pointer;outline:none}
+  #tn-sla .sl-hit:focus-visible rect{stroke:var(--sl-highlight);stroke-width:2px}
+  #tn-sla .sl-hit[aria-pressed=true] text{fill:var(--sl-highlight);font-weight:750}
+  #tn-sla .sl-hit[aria-pressed=true] rect{fill-opacity:.09}
+  #tn-sla details{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--sl-grid)}
+  #tn-sla summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--ui1-text)}
+  #tn-sla .sl-table{overflow-x:auto;margin:12px 0 0}
+  #tn-sla table{min-width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+  #tn-sla :is(td,th){padding:9px 10px;white-space:nowrap;text-align:right}
+  #tn-sla th:first-child{text-align:left;position:sticky;left:0;background:var(--ui1-surface);color:var(--ui1-text);z-index:1}
+  #tn-sla .sl-partial{border-left:2px dashed var(--sl-grid)}
+  #tn-sla .sl-empty{padding:22px 15px;background:var(--ui1-soft);border-radius:8px;margin:15px 0}
+  @media(max-width:1240px){#tn-sla .sl-flex{grid-template-columns:1fr;gap:12px}#tn-sla .sl-readout{border:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));column-gap:24px}#tn-sla .sl-month{grid-column:1/-1}}
+  @media print{#tn-sla .sl-flex{display:block}#tn-sla .sl-view svg{min-width:0}#tn-sla .sl-table{overflow:visible}#tn-sla .sl-readout{border:0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);column-gap:16px}#tn-sla .sl-month{grid-column:1/-1}#tn-sla :is(td,th){padding:4px 2px;font-size:8px}#tn-sla th:first-child{position:static}#tn-sla .sl-flex{break-inside:avoid}}
+  #tn-sla .sl-row,#tn-sla svg g{--sl-color:var(--sl-light)}
+  html[data-theme=dark] #tn-sla .sl-row,html[data-theme=dark] #tn-sla svg g{--sl-color:var(--sl-dark)}
+  #tn-sla td small{color:var(--ui1-muted)}
+  @media print{#tn-sla .sl-row,#tn-sla svg g{--sl-color:var(--sl-light)!important}#tn-sla .sl-table{overflow:visible}#tn-sla .sl-table table{min-width:0!important;width:100%;table-layout:fixed}#tn-sla .sl-table :is(th,td){white-space:normal;font-size:7px;padding:4px 1px;overflow-wrap:anywhere}#tn-sla th:first-child{width:13%}}
   :root{--ui1-surface:#fff;--ui1-soft:#f5f8fb;--ui1-border:#dce5ed;--ui1-text:#183048;--ui1-muted:#536b80;--ui1-accent:#087e60;--ui1-header:#f4f7fbeF;--ui1-shadow:0 3px 16px #18304806;--ui1-sidebar:248px;--bg:#f4f7fb;--muted:#536b80;--card:#fff}
   html[data-theme=dark]{--ui1-surface:#17283c;--ui1-soft:#1d3046;--ui1-border:#354b62;--ui1-text:#e8f0f7;--ui1-muted:#afc1d2;--ui1-accent:#53dbb1;--ui1-header:#0f1c2ceF;--ui1-shadow:none;--bg:#0f1c2c;--muted:#afc1d2;--card:#17283c}
   .incident-controls,.incident-list{display:flex;gap:12px;flex-wrap:wrap}.incident-controls label{display:grid;gap:4px}.incident-controls select{color:inherit;background:var(--ui1-surface);padding:8px;border:1px solid var(--ui1-border);border-radius:6px}.incident-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}.incident-item{border:1px solid var(--ui1-border);border-radius:8px;padding:14px}.incident-item h4{font-size:16px;margin:5px 0}.incident-item small{color:var(--ui1-muted)}.incident-item p{line-height:1.5}
@@ -304,7 +338,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
     tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
-      if (table.closest('#ui1-empty-state')) return;
+      if (table.closest('#ui1-empty-state,#tn-sla')) return;
       const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
       let wrap = table.parentElement;
       if (!wrap.classList.contains('tablewrap') && !wrap.classList.contains('thorv2-table') && !wrap.classList.contains('ui1-table-scroll')) {wrap = node('div','tablewrap');table.replaceWith(wrap);wrap.append(table);}
@@ -675,6 +709,134 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
     if(context)host.prepend(context);
   }
 
+  function departmentSLA() {
+    if(currentPage!=='Departamentos'||host.querySelector('#tn-sla,#adminForm42'))return;
+    const box=node('section','card');box.id='tn-sla';
+    const head=node('div','sl-head'),titleBlock=node('div');
+    titleBlock.append(node('h3','','Evolución mensual del SLA por departamento'));
+    head.append(titleBlock);box.append(head);
+    const findControl=(modern,legacy)=>host.querySelector('#filter49-'+modern)||host.querySelector('select[onchange^="'+legacy+'="]');
+    const deptControl=findControl('dec49d','deptFilter'),channelControl=findControl('dec49q','queueChannel19'),cityControl=findControl('dec49c','adminCityFilter');
+    const anchor=deptControl?.closest('.card')||host.querySelector('.card');
+    const mount=()=>{if(anchor)anchor.after(box);else host.prepend(box);};
+    if(!slaHistory?.months||!Array.isArray(snapshot?.q)){
+      box.append(node('p','sl-empty','No se pudo abrir el histórico de SLA. Recarga la página para volver a intentarlo.'));mount();return;
+    }
+    const normalizeDept=v=>v==='Soporte Técnico'?'Soporte':v==='Otros / por validar'?'Otros':v;
+    const department=normalizeDept(deptControl?.value||'Todos'),channel=channelControl?.value||'Todos';
+    const cityFilter=department==='Administración'&&!/^Todas las /.test(cityControl?.value||'')?cityControl?.value||'':'';
+    const monthNames=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    const short=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+    const monthIndex=monthNames.indexOf(periodControl.value);
+    const until=snapshot.date.split('-').reverse().join('/');
+    const partial=Number(snapshot.date.slice(8))<31;
+    const scope=[channel==='Todos'?'Todos los canales':channel,department==='Todos'?'Todos los departamentos':department,cityFilter].filter(Boolean).join(' · ');
+    titleBlock.append(node('p','','Genesys Cloud · '+scope+' · Selecciona un mes para ver sus porcentajes.'));
+    head.append(node('span','sl-chip',(partial?'Diciembre parcial · ':'Cierre · ')+until));
+    const palette=[
+      ['Soporte','#007f65','#55e2b0'],['Soporte Corporativo','#4067c9','#8eb6ff'],
+      ['Administración','#ba5e06','#ffb465'],['Ventas y Telemercadeo','#8e4abc','#ce9aff'],
+      ['Marketing','#bc3364','#ff8da7'],['Falla de Campo','#397e24','#b1d878'],
+      ['Instalaciones','#166b83','#51d3e7'],['Otros','#67778e','#afbbcd']
+    ];
+    // Same queue-to-department and site mapping as the Department KPIs.
+    const dept=n=>/corporativ/i.test(n)?"Soporte Corporativo":/admin/i.test(n)?"Administración":/venta|telemerc/i.test(n)?"Ventas y Telemercadeo":/market/i.test(n)?"Marketing":/soporte/i.test(n)?"Soporte":/falla.*campo/i.test(n)?"Falla de Campo":/instalacion/i.test(n)?"Instalaciones":"Otros";
+    const city=n=>String(n).replace(/^.*?admin[_ ](?:mail[_ ])?/i,"").replace(/_/g," ").trim().replace(/\s+/g," ");
+    const months=[...slaHistory.months,snapshot.q.map(r=>[r[0],r[1],r[9],r[10]])];
+    const series=palette.filter(([name])=>department==='Todos'||name===department).map(([name,light,dark])=>{
+      const values=months.map(rows=>{
+        let met=0,base=0;
+        for(const [ch,queue,n,d] of rows){
+          if(dept(queue)!==name||(channel!=='Todos'&&channel!==ch)||(cityFilter&&normalizeText(city(queue))!==normalizeText(cityFilter)))continue;
+          if(!Number.isFinite(n)||!Number.isFinite(d)||d<=0||n<0||n>d)continue;
+          met+=n;base+=d;
+        }
+        return base?{met,base,pct:100*met/base}:null;
+      });
+      return {name,light,dark,values};
+    });
+    const percent=p=>p?p.pct.toLocaleString('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2})+' %':'N/D';
+    const counts=p=>p?p.met.toLocaleString('es-VE')+' de '+p.base.toLocaleString('es-VE')+' dentro del umbral':'Sin interacciones evaluables';
+    const monthTitle=i=>monthNames[i]+(i===11&&partial?' · 1–'+Number(snapshot.date.slice(8)):'')+' de 2026';
+    if(!series.some(s=>s.values.some(Boolean))){
+      box.append(node('p','sl-empty','N/D · Genesys no reportó interacciones con SLA evaluable para esta selección. Prueba otro canal o departamento.'));mount();return;
+    }
+    const layout=node('div','sl-flex'),view=node('div','sl-view'),readout=node('div','sl-readout');
+    const monthLabel=node('strong','sl-month');readout.append(monthLabel);
+    const svg=(tag,attrs={},text)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
+      if(text!=null)el.textContent=text;return el;
+    };
+    const chart=svg('svg',{viewBox:'0 0 904 352',role:'group','aria-label':'SLA de enero a diciembre de 2026. Usa las flechas para cambiar de mes.'});
+    const X=i=>83+71*i,Y=p=>300-2.72*p;
+    for(const level of [0,20,40,60,80,100]){
+      const y=Y(level);
+      chart.append(svg('line',{x1:49,x2:899,y1:y,y2:y,stroke:'var(--sl-grid)'}),svg('text',{x:41,y:y+4,fill:'currentColor','text-anchor':'end'},level+' %'));
+    }
+    const indicators=[];
+    for(const s of series){
+      const group=svg('g',{'aria-hidden':'true'}),row=node('div','sl-row'),dot=node('span','sl-dot'),val=node('b');
+      const color='var(--sl-color)';
+      for(const el of [row,group]){
+        el.style.setProperty('--sl-light',s.light);el.style.setProperty('--sl-dark',s.dark);
+      }
+      row.append(dot,node('span','',s.name),val);readout.append(row);
+      const points=[];
+      s.values.forEach((p,i)=>{
+        if(!p)return;
+        const prev=s.values[i-1];
+        if(prev)group.append(svg('line',{x1:X(i-1),y1:Y(prev.pct),x2:X(i),y2:Y(p.pct),stroke:color,'stroke-width':2.6,'stroke-dasharray':i===11&&partial?'6 5':s.name==='Otros'?'3 4':'none'}));
+        const circle=svg('circle',{cx:X(i),cy:Y(p.pct),r:4,fill:color,stroke:'var(--ui1-surface)','stroke-width':1.5});
+        points[i]=circle;
+      });
+      group.append(...points.filter(Boolean));chart.append(group);
+      indicators.push({row,val,points,series:s});
+    }
+    const hits=[];
+    function choose(i){
+      monthLabel.textContent=monthTitle(i);
+      hits.forEach((hit,j)=>hit.setAttribute('aria-pressed',String(i===j)));
+      for(const item of indicators){
+        const p=item.series.values[i];item.val.textContent=percent(p);item.row.title=counts(p);
+        item.row.classList.toggle('is-empty',!p);
+        item.points.forEach((pt,j)=>pt.setAttribute('r',i===j?'5.8':'4'));
+      }
+    }
+    short.forEach((month,i)=>{
+      const text=monthTitle(i)+' · '+series.map(s=>s.name+' '+percent(s.values[i])).join(' · ');
+      const hit=svg('g',{class:'sl-hit',role:'button',tabindex:0,'aria-label':text});
+      hit.append(svg('title',{},text),svg('rect',{x:X(i)-35,y:9,width:70,height:333,rx:6,fill:'var(--sl-highlight)','fill-opacity':0}),svg('text',{x:X(i),y:329,'text-anchor':'middle',fill:'currentColor'},month+(i===11&&partial?'*':'')));
+      const activate=()=>choose(i);
+      for(const event of ['click','focus','mouseenter'])hit.addEventListener(event,activate);
+      hit.addEventListener('keydown',e=>{
+        if(['Enter',' '].includes(e.key)){e.preventDefault();activate();}
+        if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();hits[Math.min(11,Math.max(0,i+(e.key==='ArrowRight'?1:-1)))].focus();}
+      });
+      hits.push(hit);chart.append(hit);
+    });
+    choose(monthIndex<0?11:monthIndex);view.append(chart);layout.append(view,readout);box.append(layout);
+    box.append(node('p','',(partial?'* Diciembre incluye del 1 al '+Number(snapshot.date.slice(8))+' y se indica con trazo discontinuo. ':'')+'N/D indica que falta una base evaluable. Los puntos sin datos no se conectan.'));
+    const details=node('details'),wrap=node('div','sl-table'),table=node('table'),thead=node('thead'),tbody=node('tbody'),tr=node('tr');
+    details.append(node('summary','','Ver porcentajes y bases por mes'));
+    wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','SLA por departamento y mes, con cumplimientos y casos evaluados');
+    for(const label of ['Departamento',...short]){const th=node('th','',label==='Dic'&&partial?'Dic*':label);th.scope='col';tr.append(th);}
+    thead.append(tr);
+    for(const s of series){
+      const row=node('tr'),th=node('th','',s.name);th.scope='row';row.append(th);
+      s.values.forEach((p,i)=>{
+        const td=node('td',i===11&&partial?'sl-partial':'',percent(p));
+        if(p){td.append(node('br'),node('small','',p.met.toLocaleString('es-VE')+' / '+p.base.toLocaleString('es-VE')));td.title=counts(p);}
+        row.append(td);
+      });tbody.append(row);
+    }
+    table.append(thead,tbody);wrap.append(table);details.append(wrap,node('p','','Genesys Cloud · Interacciones dentro del umbral de cada cola / total evaluado. La gráfica usa las consultas mensuales directas y el corte operativo de diciembre. Los informes históricos obtenidos de CSV pueden tener otra cobertura.'));
+    box.append(details);mount();
+    if(view.scrollWidth>view.clientWidth){
+      view.scrollLeft=Math.max(0,X(monthIndex<0?11:monthIndex)*view.scrollWidth/904-view.clientWidth/2);
+    }
+  }
+
   function refresh() {
     integrateStateFilters();
     scheduled=false;
@@ -687,6 +849,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
     const context=host.querySelector('#ui1-view-context');if(context)context.remove();
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
     personnelPanel();
+    departmentSLA();
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
     }
@@ -703,7 +866,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null) {
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
