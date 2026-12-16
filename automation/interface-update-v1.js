@@ -14,7 +14,6 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   style.textContent = `
   #tn-roster{display:grid;gap:16px;margin:0 0 16px;min-width:0}
   #tn-roster .card{margin:0;min-width:0}
-  #tn-roster .tn-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-block:14px}
   #tn-roster .tn-weekday{text-align:center;color:var(--ui1-muted);font-weight:600}
   #tn-roster .tn-date{display:grid;gap:3px;justify-items:start;min-width:0;text-align:left;padding:9px;border-radius:8px;border:1px solid var(--ui1-border);background:var(--ui1-soft);color:var(--ui1-text);cursor:pointer;font-size:13px;line-height:1.4}
   #tn-roster .tn-date strong{font-size:16px}
@@ -33,6 +32,30 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   #tn-roster .tn-short{display:none}
   @media(max-width:850px){#tn-roster .tn-cal{gap:3px}#tn-roster .tn-date{padding:6px 2px;justify-items:center;font-size:12px}#tn-roster .tn-date strong{font-size:14px}#tn-roster .tn-date small{font-size:11px}#tn-roster .tn-full{display:none}#tn-roster .tn-short{display:inline}#tn-roster .tn-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
   @media print{#tn-roster .tn-date{padding:5px}#tn-roster .tn-groups{grid-template-columns:repeat(3,1fr)}#tn-roster .tn-cal{break-inside:avoid}#tn-roster .tn-date.tn-mark small{font-weight:800;text-decoration:underline}}
+  #tn-roster .tn-months{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+  #tn-roster .tn-month{background:var(--ui1-soft);color:var(--ui1-text);padding:7px 12px;border:1px solid var(--ui1-border);border-radius:7px;font:inherit;cursor:pointer}
+  #tn-roster .tn-month[aria-pressed=true],#tn-roster .tn-month:is(:focus-visible,:hover){color:var(--ui1-accent);border-color:var(--ui1-accent);font-weight:650}
+  #tn-roster .tn-cal{display:grid;gap:12px;margin-top:14px}
+  #tn-roster .tn-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  #tn-roster .tn-week{padding:8px;border-radius:10px;border:1px solid var(--ui1-border);break-inside:avoid}
+  #tn-roster .tn-week.tn-chosen{border-color:var(--ui1-accent)}
+  #tn-roster .tn-band{display:grid;grid-template-columns:minmax(140px,1fr) 3fr;align-items:center;gap:8px;margin:0 3px 8px}
+  #tn-roster .tn-interval{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px}
+  #tn-roster .tn-now{color:var(--ui1-accent);font-weight:700}
+  #tn-roster .tn-leaders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:13px}
+  #tn-roster .tn-post{display:grid;gap:1px;padding-left:10px;border-left:2px solid var(--ui1-border)}
+  #tn-roster .tn-post small{font-size:11px;color:var(--ui1-muted)}
+  #tn-roster .tn-leaders>.tn-muted{grid-column:1/-1;margin:0}
+  #tn-roster .tn-day-info .tn-leaders{margin:10px 0}
+  #tn-roster .tn-day-info .tn-post{border-color:var(--ui1-accent)}
+  #tn-roster .tn-range{margin-inline-start:14px;color:var(--ui1-muted);font-size:12px}
+  #tn-roster .tn-date{grid-template-columns:auto 1fr;align-items:center;column-gap:12px}
+  #tn-roster .tn-date>strong{grid-row:1/span 2}
+  #tn-roster .tn-month-abbr{font-size:11px;font-weight:500}
+  #tn-roster .tn-date[aria-current=date] strong{text-decoration:underline;text-underline-offset:3px}
+  @media(max-width:1100px){#tn-roster .tn-date{grid-template-columns:1fr;justify-items:center;padding:5px 2px}#tn-roster .tn-date>strong{grid-row:auto}}
+  @media(max-width:850px){#tn-roster .tn-band{grid-template-columns:1fr}#tn-roster .tn-week-grid{gap:3px}#tn-roster .tn-week{padding:5px}#tn-roster .tn-date{padding:4px 0}#tn-roster .tn-month-abbr{display:block;font-size:9px}#tn-roster .tn-range{display:block;margin:0}#tn-roster .tn-post{padding-left:4px;font-size:11px;overflow-wrap:anywhere}#tn-roster .tn-weekday{font-size:11px}#tn-roster .tn-month{padding:6px;font-size:12px}}
+  @media print{#tn-roster .tn-cal{break-inside:auto;gap:5px}#tn-roster .tn-week{padding:4px}#tn-roster .tn-months{display:none}#tn-roster button.tn-date{display:grid!important;font-size:10px;padding:3px}#tn-roster .tn-band{grid-template-columns:1fr 3fr}#tn-roster .tn-post{font-size:11px}}
   #tn-people{display:grid;gap:16px;min-width:0;font-size:13px;line-height:1.5}
   #tn-people .card{margin:0;min-width:0;padding:18px}
   #tn-people :is(h3,h4,p){margin:0}
@@ -293,7 +316,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Personal':'Licencias por departamento, directorio y plantilla de Soporte.',
     'Personal de Soporte':'Licencias por departamento, directorio y plantilla de Soporte.',
     'Clientes y sedes':'Bases de clientes y comparativas por sede.',
-    'Guardias y horarios':'Calendario de agentes, turnos nocturnos y responsables de fin de semana.',
+    'Guardias y horarios':'Calendario de agentes, turnos nocturnos y líderes de guardia semanal.',
     'Odoo':'Tickets y cobertura de la información disponible.',
     'WhatsApp':'Histórico de mensajería y referencias de consumo.',
     'Gestión financiera':'Facturación, conciliaciones y escenarios.',
@@ -309,7 +332,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
     'Personal':personnelScope,
     'Personal de Soporte':personnelScope,
-    'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de diciembre. Recarga la página. Se muestran las jornadas de referencia.':duty?'Diciembre de 2026 · Turnos de agentes y responsables de noviembre y diciembre. El calendario tiene su propio selector de día.':'Jornadas y guardias de noviembre de 2026.',
+    'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de guardias. Recarga la página. Se muestran las jornadas de referencia.':duty?'Guardias del 7 de noviembre de 2026 al 1 de enero de 2027 · Turnos de agentes del 30 de noviembre al 3 de enero.':'Jornadas y guardias de noviembre de 2026.',
     'Control de información':'Control del último corte disponible y archivo de referencias. El alcance se indica en cada fuente.'
   };
   const annualOption = Array.from(periodControl.options).find(o => o.value === 'annual');
@@ -441,47 +464,106 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         cell.append(node('br'),tel);
       }
     };
-    const calendar=section('Guardias de agentes · Diciembre de 2026');
-    calendar.append(node('p','tn-muted','Selecciona una fecha para ver quién está de guardia. N1 y N2 identifican a los equipos nocturnos. El color ámbar señala las fechas destacadas en el cronograma.'));
-    const grid=node('div','tn-cal'), info=node('div','tn-day-info');
+    // Weekly duty and individual shifts are independent. Use civil dates, even across years.
+    const addDays=(iso,n)=>new Date(Date.parse(iso+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
+    const weeks=weekends.map(w=>({...w,end:addDays(w.sat,6)})).sort((a,b)=>a.sat.localeCompare(b.sat));
+    const shift=new Map(days.map(d=>[d.date,d]));
+    const assignment=new Map();
+    for(const week of weeks)for(let i=0;i<7;i++)assignment.set(addDays(week.sat,i),week);
+    const dated=[...new Set([...assignment.keys(),...shift.keys()])].sort();
+    const months=[...new Set(dated.map(d=>d.slice(0,7)))];
+    const range=w=>short(w.sat)+' – '+short(w.end)+(w.sat.slice(0,4)!==w.end.slice(0,4)?' '+w.end.slice(0,4):'');
+    const current=weeks.find(w=>w.sat<=today&&w.end>=today);
+    const teamAt=iso=>shift.get(iso)?.team||assignment.get(iso)?.team;
+    const calendar=section('Calendario de guardias');
+    const nav=node('div','tn-months'),info=node('div','tn-day-info'),grid=node('div','tn-cal');
+    nav.setAttribute('role','group');nav.setAttribute('aria-label','Mes del calendario de guardias');
     info.setAttribute('aria-live','polite');
-    for(const title of ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom']) grid.append(node('span','tn-weekday',title));
-    const controls=[];
-    function select(day) {
-      selectedDutyDay=day.date;
-      controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(days[i].date===day.date)));
-      const dutyWeekend=weekends.find(w=>w.sat===day.date||w.sun===day.date);
-      info.replaceChildren(node('strong','tn-hot',full(day.date)));
-      info.append(node('p','','Equipo '+day.team+' · '+teams[day.team].join(', ')));
-      info.append(node('p','','Noche '+day.night+' · '+teams[day.night].join(', ')));
-      if(dutyWeekend)info.append(node('p','',dutyWeekend.people.map((p,i)=>roles[i]+' · '+p.name).join('   /   ')));
+    const monthButtons=new Map(),controls=new Map(),bands=new Map();
+    let visibleMonth='';
+    function leaders(week){
+      const el=node('div','tn-leaders');
+      if(!week){el.append(node('span','tn-muted','Líderes pendientes de confirmación'));return el;}
+      week.people.forEach((person,i)=>{
+        const entry=node('div','tn-post');
+        entry.append(node('small','',roles[i]),node('strong','',person.name));el.append(entry);
+      });
+      return el;
     }
-    days.forEach((day,i)=>{
-      const other=!day.date.startsWith('2026-12-');
-      const btn=node('button','tn-date'+(other?' tn-other':'')+(i%7>4?' tn-weekend':'')+(day.marked?' tn-mark':''));
-      btn.type='button';
-      btn.setAttribute('aria-label',full(day.date)+', equipo '+day.team+', noche '+day.night+(day.marked?', fecha destacada':''));
-      if(day.date===today)btn.setAttribute('aria-current','date');
-      const title=node('strong','',String(Number(day.date.slice(-2))));
-      if(other)title.append(node('span','tn-full',day.date.startsWith('2026')?' nov':' ene'));
-      const team=node('span'),night=node('small');
-      team.append(node('span','tn-full','Equipo '),node('span','',day.team));
-      night.append(node('span','tn-full','Noche '),node('span','tn-short','N'),node('span','',String(day.night)));
-      btn.append(title,team,night);
-      btn.addEventListener('click',()=>select(day));
-      controls.push(btn);grid.append(btn);
-    });
-    calendar.append(grid,info);
-    select(days.find(d=>d.date===(selectedDutyDay||today)) || days[1]);
-    const guard=section('Responsables de fin de semana · Noviembre y diciembre');
-    const next=weekends.find(w=>w.sun>=today);
-    if(next && today>='2026-11-01')guard.append(node('p','tn-hot',(today>=next.sat?'En curso':'Próxima guardia')+' · '+short(next.sat)+' – '+short(next.sun)+' · '+next.people.map(p=>p.name).join(' / ')));
+    function select(iso){
+      selectedDutyDay=iso;
+      const week=assignment.get(iso),team=teamAt(iso),day=shift.get(iso);
+      controls.forEach((btn,key)=>btn.setAttribute('aria-pressed',String(iso===key)));
+      bands.forEach((band,key)=>band.classList.toggle('tn-chosen',key===week));
+      info.replaceChildren(node('strong','tn-hot',full(iso)));
+      if(week)info.append(node('span','tn-range','Guardia del '+range(week)));
+      info.append(leaders(week));
+      if(team)info.append(node('p','',day?'Equipo '+team+' · '+teams[team].join(', '):'Equipo '+team+' · Guardia semanal de noviembre'));
+      if(day)info.append(node('p','','Noche '+day.night+' · '+teams[day.night].join(', ')));
+      else info.append(node('p','tn-muted','Turno nocturno sin programación disponible para esta fecha.'));
+    }
+    function weekRow(first){
+      const week=assignment.get(first);
+      const band=node('div','tn-week');
+      const head=node('div','tn-band');
+      const label=node('div','tn-interval');
+      const valid=Array.from({length:7},(_,i)=>addDays(first,i)).filter(d=>assignment.has(d)||shift.has(d));
+      label.append(node('strong','',week?range(week):short(valid[0])+' – '+short(valid.at(-1))));
+      if(week&&current===week)label.append(node('small','tn-now','En curso'));
+      head.append(label,leaders(week));band.append(head);
+      bands.set(week,band);
+      const row=node('div','tn-week-grid');
+      for(let j=0;j<7;j++){
+        const iso=addDays(first,j),day=shift.get(iso),team=teamAt(iso);
+        if(!day&&!assignment.has(iso)){row.append(node('span'));continue;}
+        const other=!iso.startsWith(visibleMonth);
+        const btn=node('button','tn-date'+(other?' tn-other':'')+(j<2?' tn-weekend':'')+(day?.marked?' tn-mark':''));
+        btn.type='button';
+        const owner=assignment.get(iso);
+        const description=owner?owner.people.map((p,i)=>roles[i]+' '+p.name).join(', '):'Líderes por confirmar';
+        btn.setAttribute('aria-label',full(iso)+', equipo '+team+(day?', noche '+day.night:'')+', '+description+(day?.marked?', fecha destacada':''));
+        if(iso===today)btn.setAttribute('aria-current','date');
+        const title=node('strong','',String(Number(iso.slice(-2))));
+        if(other)title.append(node('span','tn-month-abbr',' '+fmt(iso,{month:'short'}).replace('.','')));
+        const daytime=node('span');
+        daytime.append(node('span','tn-full','Equipo '),node('span','',team));
+        btn.append(title,daytime);
+        if(day){
+          const nighttime=node('small');
+          nighttime.append(node('span','tn-full','Noche '),node('span','tn-short','N'),node('span','',String(day.night)));
+          btn.append(nighttime);
+        }
+        btn.addEventListener('click',()=>select(iso));controls.set(iso,btn);row.append(btn);
+      }
+      band.append(row);grid.append(band);
+    }
+    function showMonth(month,preferred){
+      visibleMonth=month;
+      monthButtons.forEach((b,key)=>b.setAttribute('aria-pressed',String(key===month)));
+      const dates=dated.filter(d=>d.startsWith(month));
+      grid.replaceChildren();controls.clear();bands.clear();
+      const titles=node('div','tn-week-grid');
+      for(const label of ['Sáb','Dom','Lun','Mar','Mié','Jue','Vie'])titles.append(node('span','tn-weekday',label));
+      grid.append(titles);
+      const starts=new Set(dates.map(iso=>addDays(iso,-((new Date(iso+'T12:00:00Z').getUTCDay()+1)%7))));
+      for(const first of starts)weekRow(first);
+      select(controls.has(preferred)?preferred:dates.includes(today)?today:dates[0]);
+    }
+    for(const month of months){
+      const name=fmt(month+'-01',{month:'long',year:'numeric'});
+      const btn=node('button','tn-month',name[0].toUpperCase()+name.slice(1));btn.type='button';
+      btn.addEventListener('click',()=>showMonth(month));nav.append(btn);monthButtons.set(month,btn);
+    }
+    calendar.append(nav,node('p','tn-muted','Cada guardia comienza el sábado y termina el viernes. Selecciona un día para consultar sus equipos. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.'),info,grid);
+    const initial=[selectedDutyDay,today,days[1].date].find(d=>dated.includes(d))||dated[0];
+    showMonth(initial.slice(0,7),initial);
+    const guard=section('Líderes de guardia por semana');
     const table=node('table'),head=node('thead'),body=node('tbody'),tr=node('tr');
-    for(const label of ['Sábado y domingo','Equipo',...roles])tr.append(node('th','',label));
+    for(const label of ['Sábado a viernes','Equipo',...roles])tr.append(node('th','',label));
     head.append(tr);table.append(head,body);
-    for(const w of [...weekends.slice(4),...weekends.slice(0,4)]){
+    for(const w of weeks){
       const row=node('tr');
-      row.append(node('th',w===next?'tn-hot':'',short(w.sat)+' – '+short(w.sun)),node('td','',w.team));
+      row.append(node('th',w===current?'tn-hot':'',range(w)+(w===current?' · En curso':'')),node('td','',w.team));
       w.people.forEach(person=>{const cell=node('td');contact(cell,person);row.append(cell);});
       body.append(row);
     }
@@ -494,7 +576,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       group.append(node('strong','',title+' · '+teams[k].length),list);
       teams[k].forEach(name=>list.append(node('li','',name)));columns.append(group);
     }
-    roster.append(columns,node('p','tn-muted','Datos del cronograma de agentes de diciembre y la programación de responsables de fin de semana. Las jornadas generales se conservan como referencia.'));
+    roster.append(columns,node('p','tn-muted','Datos del cronograma de agentes de diciembre y la programación de líderes de guardia semanal. Las jornadas generales se conservan como referencia.'));
     const context=host.querySelector('#ui1-view-context');
     if(context)context.after(root);else host.prepend(root);
   }
