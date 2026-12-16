@@ -19,7 +19,9 @@ if(snapshot.equivalentCuts){
   require('./equivalent-cuts.cjs').validate(snapshot.equivalentCuts);
   if(snapshot.date!==snapshot.equivalentCuts.cutoff)throw Error('Corte comparativo incompatible');
 }
-if(snapshot.kind==='incident-followup'){
+if(snapshot.kind==='support-followup-v1'){
+  require('./secure-loaders-v1.js').validateSupportFollowup(snapshot);
+}else if(snapshot.kind==='incident-followup'){
   const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
   const fields=['date','type','status','title','source','update','next'];
   if(!validDate(snapshot.date)||!Array.isArray(snapshot.items)||!snapshot.items.length||

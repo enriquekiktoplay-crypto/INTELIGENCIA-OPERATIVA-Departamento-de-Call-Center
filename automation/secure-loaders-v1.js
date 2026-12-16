@@ -56,7 +56,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key),loadSupportFollowup(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -192,6 +192,61 @@ async function loadExecutiveHistory(key) {
     for (const period of Object.values(daily65.executiveHistory)) period.genesysUnavailable=true;
     console.warn('Serie de Genesys no disponible. Se conservan las series originales.',error.name);
   }
+}
+
+// Independent monthly marginals only. Never accept arbitrary labels or case records.
+function validateSupportFollowup(data) {
+  const check = value => { if (!value) throw Error('Resumen de reincidencias inválido'); };
+  const fields = (value, names) => check(value && Object.keys(value).sort().join(',') === names);
+  const ints = (row, size) => check(Array.isArray(row) && row.length === size &&
+    row.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000000));
+  function distribution(rows, size, min, max, total) {
+    check(Array.isArray(rows) && rows.length <= max-min+1);
+    let prev = min-1, sum = 0;
+    for (const row of rows) {
+      ints(row, size);
+      check(row[0] > prev && row[0] <= max);
+      prev = row[0];
+      sum += row[1];
+    }
+    check(sum === total);
+  }
+  fields(data, 'date,kind,months');
+  check(data.kind === 'support-followup-v1' && /^20\d\d-\d\d-\d\d$/.test(data.date) &&
+    new Date(data.date+'T00:00:00Z').toJSON()?.slice(0,10) === data.date);
+  check(Array.isArray(data.months) && data.months.length > 0);
+  let last = '';
+  for (const m of data.months) {
+    fields(m, 'counts,days,month,reasons,sites');
+    check(typeof m.month === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(m.month) && m.month > last.slice(0,7));
+    ints(m.counts,11);
+    const [total,done,open,raised,contacts,visits,noVisit,field,admin,sales,noDest] = m.counts;
+    check(done+open <= total && contacts >= total*3 && contacts <= total*9999 &&
+      visits+noVisit <= total && field+admin+sales <= raised && raised+noDest <= total);
+    const [y,month] = m.month.split('-').map(Number);
+    distribution(m.days,2,1,new Date(Date.UTC(y,month,0)).getUTCDate(),total);
+    check(m.days.length);
+    last = m.month+'-'+String(m.days.at(-1)[0]).padStart(2,'0');
+    distribution(m.reasons,2,0,29,total);
+    distribution(m.sites,5,0,11,total);
+    for (const [,n,c,p,e] of m.sites) check(n > 0 && c+p <= n && e <= n);
+    for (let i=1;i<4;i++) check(m.sites.reduce((sum,r)=>sum+r[i+1],0) === m.counts[i]);
+  }
+  check(last === data.date);
+  return data;
+}
+if (typeof module === 'object' && module.exports) module.exports.validateSupportFollowup = validateSupportFollowup;
+
+async function loadSupportFollowup(key) {
+  if (!daily65) return;
+  delete daily65.supportFollowup;
+  try {
+    const res = await fetch(new URL('reincidencias-soporte.enc.json',location.href),
+      {cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if (!res.ok) return;
+    const data = await decryptOperationalEnvelopeV1(await res.json(),key);
+    daily65.supportFollowup = validateSupportFollowup(data);
+  } catch { /* Unavailable is distinct from zero cases. */ }
 }
 
 async function loadIncidentFollowup(key) {

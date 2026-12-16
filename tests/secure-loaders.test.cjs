@@ -126,7 +126,7 @@ test('native sealer decrypts through browser loaders with a synthetically wrappe
   assert.equal(env.history()['2026-11'].genesys.daily.length, 30);
   assert.equal(env.history()['2026-11'].thor.daily.length, 30);
   assert.equal(env.warnings.length, 0);
-  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json']);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json', 'reincidencias-soporte.enc.json']);
   assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
 });
 
@@ -485,4 +485,33 @@ test('full months show both endpoints, matched cuts use their own rates and the 
     assert.equal(current.chart.innerHTML.match(/<circle /g).length,8);
     assert.match(current.chart.innerHTML,/Corte · día 4/);
   }
+});
+
+test('support summary only accepts reconciled aggregates, loads independently and clears on failure', async t => {
+  const env = await environment(t);
+  const data = {kind:'support-followup-v1',date:'2026-12-02',months:[{
+    month:'2026-12',counts:[3,1,1,2,12,1,1,1,0,0,1],days:[[1,2],[2,1]],
+    sites:[[0,2,1,0,1],[1,1,0,1,1]],reasons:[[0,1],[1,2]]
+  }]};
+  const path = 'reincidencias-soporte.enc.json';
+  const envelope = env.seal(data);
+  const validate = env.context.validateSupportFollowup;
+  for (const invalid of [
+    x=>x.extra='forbidden', x=>x.months[0].rows=[], x=>x.months[0].sites[0][0]='free text',
+    x=>x.months[0].days.push([2,1]), x=>x.months[0].counts[4]=8, x=>x.months[0].counts[1]=3,
+    x=>x.months[0].reasons[0][0]=33, x=>x.months[0].sites[0][2]=0, x=>x.date='2026-12-09'
+  ]) {
+    const altered=clone(data);
+    invalid(altered);
+    assert.throws(()=>validate(altered));
+  }
+  env.routes.set('daily-2026-12.enc.json',env.seal(dailyFixture()));
+  await env.context.loadDaily65(env.key);
+  env.routes.set(path,envelope);
+  await env.context.loadTipificationsV1(env.key);
+  assert.deepEqual(clone(env.daily().supportFollowup),data);
+  env.routes.set(path,{...envelope,ciphertext:corrupt(envelope.ciphertext)});
+  await env.context.loadSupportFollowup(env.key);
+  assert.equal(env.daily().supportFollowup,undefined);
+  assert.equal(env.daily().loadStatus,'daily');
 });

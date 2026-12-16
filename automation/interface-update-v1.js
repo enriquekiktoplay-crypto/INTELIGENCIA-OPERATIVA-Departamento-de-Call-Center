@@ -12,6 +12,30 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const style = document.createElement('style');
   style.id = 'interface-update-v1-style';
   style.textContent = `
+  #tn-repeat{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;color:var(--ui1-text);font-size:13px;font-variant-numeric:tabular-nums}
+  #tn-repeat .card{margin:0;min-width:0}#tn-repeat h3{margin:0 0 12px}
+  #tn-repeat .rp-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+  #tn-repeat select{max-width:100%;margin-left:8px;padding:8px;background:var(--ui1-surface);color:inherit;border:1px solid var(--ui1-border);border-radius:7px}
+  #tn-repeat small,#tn-repeat p{color:var(--ui1-muted);font-size:12px;line-height:1.55;margin:0}
+  #tn-repeat .rp-stats,#tn-repeat .rp-pair{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #tn-repeat .rp-pair{grid-template-columns:1fr 1fr}
+  #tn-repeat .rp-stat{display:grid;gap:6px;align-content:start;padding:16px;border-top:3px solid var(--ui1-accent)}
+  #tn-repeat .rp-stat strong{font-size:28px;line-height:1.25}#tn-repeat .rp-stat:nth-child(3){border-top-color:#da8527}
+  #tn-repeat .rp-bar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(50px,1fr) minmax(62px,max-content);gap:10px;align-items:center;margin:12px 0;font-size:12px}
+  #tn-repeat .rp-track{height:9px;background:var(--ui1-soft);border-radius:4px;overflow:hidden}
+  #tn-repeat .rp-fill{display:block;height:100%;background:var(--ui1-accent);border-radius:4px}
+  #tn-repeat .rp-bar b{text-align:right}#tn-repeat details summary{cursor:pointer;font-weight:600}
+  #tn-repeat details p{margin-top:10px}#tn-repeat .rp-plot{overflow-x:auto;display:flex;gap:6px;align-items:end;padding:10px 0 4px}
+  #tn-repeat .rp-column{display:grid;flex:1;min-width:23px;justify-items:center;gap:5px;font-size:11px}
+  #tn-repeat .rp-column i{width:80%;max-width:34px;background:var(--ui1-accent);border-radius:4px 4px 0 0}
+  #tn-repeat .rp-column small{font-size:11px;border-top:1px solid var(--ui1-border);padding-top:4px;text-align:center;width:100%}
+  #tn-repeat table{width:100%;font-size:12px;border-collapse:collapse}
+  #tn-repeat td,#tn-repeat th{padding:10px 12px;border-bottom:1px solid var(--ui1-border);text-align:right;white-space:nowrap}
+  #tn-repeat th:first-child{text-align:left}#tn-repeat tbody th{font-weight:500;position:static;background:inherit;color:inherit}
+  #tn-repeat .rp-picked td,#tn-repeat .rp-picked th{color:var(--ui1-accent);font-weight:700}
+  @media(max-width:1070px){#tn-repeat .rp-stats{grid-template-columns:1fr 1fr}#tn-repeat .rp-pair{grid-template-columns:1fr}}
+  @media(max-width:540px){#tn-repeat .card{padding:12px}#tn-repeat label{display:grid;gap:6px;width:100%}#tn-repeat select{margin-left:0;width:100%}#tn-repeat .rp-stats{gap:8px}#tn-repeat .rp-stat strong{font-size:23px}#tn-repeat .rp-bar{grid-template-columns:1fr 68px;gap:6px}#tn-repeat .rp-bar span:first-child{grid-column:1/-1}}
+  @media print{#tn-repeat .rp-column{min-width:0}#tn-repeat .rp-plot{gap:2px}#tn-repeat .card{break-inside:avoid}#tn-repeat *{print-color-adjust:exact}}
   #tn-roster{display:grid;gap:16px;margin:0 0 16px;min-width:0}
   #tn-roster .card{margin:0;min-width:0}
   #tn-roster .tn-weekday{text-align:center;color:var(--ui1-muted);font-weight:600}
@@ -228,11 +252,157 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   skip.addEventListener('click', () => {host.tabIndex = -1;host.focus();});document.body.prepend(skip);
   const announcer = node('div', 'ui1-sr');announcer.setAttribute('aria-live', 'polite');announcer.setAttribute('aria-atomic', 'true');main.append(announcer);
 
+  const repeatPage = 'Reincidencias de soporte';
+  const repeatButton = node('button','',repeatPage);
+  repeatButton.type = 'button';
+  repeatButton.dataset.page = repeatPage;
+  repeatButton.addEventListener('click',()=>show(repeatPage));
+  menu.append(repeatButton);
+  let repeatMonth = snapshot?.supportFollowup?.months.at(-1)?.month;
+
+  function showRepeatPage() {
+    const changed = currentPage !== repeatPage;
+    if (changed) {
+      if (typeof unlocked42 !== 'undefined') unlocked42=null;
+      if (typeof request42 !== 'undefined') request42++;
+    }
+    currentPage=repeatPage;
+    title.textContent=repeatPage;
+    const root=node('section');
+    root.id='tn-repeat';
+    root.setAttribute('aria-label',repeatPage);
+    host.replaceChildren(root);
+    if (changed) window.scrollTo(0,0);
+    const data=snapshot?.supportFollowup;
+    if (!data) {
+      const unavailable=node('div','card','No se pudo cargar el resumen cifrado de DAKSO. Recarga la página para volver a intentarlo.');
+      unavailable.setAttribute('role','status');
+      root.append(unavailable);
+      return;
+    }
+    const sites=['Sin sede identificada','Acarigua','Barinas','Barquisimeto','Calabozo','Caracas','Guanare',
+      'Mantecal','San Carlos','San Felipe','San Fernando','Tucacas'];
+    const reasons=['Sin tipificación','Estatus de visita','Falla masiva en sede','Certificación de servicio',
+      'Sin servicio','Fibra LOS','Cliente reconectado','NAP caída','Intermitencia','ONU defectuosa',
+      'Falla IPTV','Potencia desbalanceada','Lentitud','Reenvío de credenciales IPTV','Información administrativa',
+      'Configuración de router','Accesos web','Información de instalación','Puerto de OLT caído','Fibra caída',
+      'Información de activación','ONU de fábrica','Información de ventas','Gamer Boost','Acceso a bancos',
+      'Información de mudanza','Sin respuesta','Limitación por revendedor','Videojuegos','Otras tipificaciones'];
+    const monthLabel=m=>new Intl.DateTimeFormat('es-VE',{month:'long',year:'numeric',timeZone:'UTC'})
+      .format(new Date(m.month+'-01T12:00:00Z')).replace(/^./,c=>c.toUpperCase());
+    const range=m=>m.days[0][0]+'–'+m.days.at(-1)[0];
+    const fmt=n=>n.toLocaleString('es-VE');
+    const percent=(n,total)=>total?(100*n/total).toLocaleString('es-VE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'N/D';
+    const card=heading=>{const el=node('section','card');el.append(node('h3','',heading));return el;};
+    const m=data.months.find(x=>x.month===repeatMonth)||data.months.at(-1);
+    const [n,done,open,raised,contacts,visits,visitMissing,field,admin,sales,escMissing]=m.counts;
+    const top=node('div','rp-top');
+    const label=node('label','','Mes de contacto');
+    const pick=node('select');
+    pick.id='rp-month';
+    for (const option of data.months.slice().reverse()) pick.add(new Option(monthLabel(option),option.month));
+    pick.value=m.month;
+    pick.addEventListener('change',()=>{repeatMonth=pick.value;show(repeatPage);});
+    label.append(pick);
+    const through=data.date.split('-').reverse().join('/');
+    top.append(label,node('small','','Días '+range(m)+' · Última fecha de contacto en DAKSO · '+through));
+    root.append(top);
+    if (data.date < snapshot.date) root.append(node('p','ui1-age','El archivo de seguimiento tiene una fecha anterior al cierre operativo.'));
+    const stats=node('div','rp-stats');
+    function stat(name,value,note) {
+      const box=node('div','card rp-stat');
+      box.append(node('span','',name),node('strong','',value),node('small','',note));
+      stats.append(box);
+    }
+    stat('Casos reincidentes',fmt(n),fmt(contacts)+' contactos registrados');
+    stat('Finalizados',fmt(done),percent(done,n)+' del total de casos');
+    stat('Abiertos',fmt(open),fmt(n-done-open)+' sin estado de cierre');
+    stat('Escalados',fmt(raised),fmt(escMissing)+' sin dato de escalamiento');
+    root.append(stats);
+
+    const dayCard=card('Casos por día de contacto');
+    const plot=node('div','rp-plot');
+    plot.setAttribute('role','list');
+    plot.setAttribute('aria-label','Casos por día');
+    plot.tabIndex=0;
+    const points=new Map(m.days), peak=Math.max(1,...points.values());
+    for(let day=m.days[0][0];day<=m.days.at(-1)[0];day++){
+      const value=points.get(day),col=node('div','rp-column'),bar=node('i');
+      col.setAttribute('role','listitem');
+      col.title='Día '+day+' · '+(value==null?'Sin registros':value+' casos');
+      col.setAttribute('aria-label',col.title);
+      bar.style.height=((value||0)*98/peak)+'px';
+      col.append(node('b','',value??'—'),bar,node('small','',day));
+      plot.append(col);
+    }
+    const prev=data.months[data.months.indexOf(m)-1], comparable=prev&&new Map(prev.days);
+    const [year,month]=m.month.split('-').map(Number);
+    let note='El gráfico muestra los días cubiertos por el archivo. El guion indica un día sin registros.';
+    if(prev && prev.month===new Date(Date.UTC(year,month-2,1)).toISOString().slice(0,7) &&
+        m.days.length===m.days.at(-1)[0]-m.days[0][0]+1 && m.days.every(([d])=>comparable.has(d))){
+      const prior=m.days.reduce((s,[d])=>s+comparable.get(d),0),diff=n-prior;
+      note='Días '+range(m)+' de '+monthLabel(prev).toLowerCase()+' · '+fmt(prior)+' casos. '+
+        (diff===0?'El período seleccionado registró la misma cantidad.':'El período seleccionado registró '+fmt(Math.abs(diff))+' casos '+(diff>0?'más':'menos')+'.');
+    }
+    dayCard.append(node('p','',note),plot);
+    root.append(dayCard);
+
+    function bar(parent,name,value,scale) {
+      const line=node('div','rp-bar'),track=node('div','rp-track'),fill=node('i','rp-fill');
+      fill.style.width=(100*value/Math.max(1,scale))+'%';
+      track.append(fill);
+      line.append(node('span','',name),track,node('b','',fmt(value)+' · '+percent(value,n)));
+      parent.append(line);
+    }
+    const pair=node('div','rp-pair'),topics=card('Tipificaciones'),actions=card('Visitas y escalamientos');
+    const ranked=m.reasons.slice().sort((a,b)=>b[1]-a[1]);
+    const more=node('details');
+    more.append(node('summary','','Ver las demás tipificaciones'));
+    ranked.forEach(([id,count],i)=>bar(i<6?topics:more,reasons[id],count,ranked[0][1]));
+    if (ranked.length>6) topics.append(more);
+    if (!ranked.length) topics.append(node('p','','Sin casos para este mes.'));
+    bar(actions,'Con visita registrada',visits,n);
+    actions.append(node('p','',fmt(visitMissing)+' casos sin dato de visita.'));
+    for (const [name,total] of [['Campo',field],['Administración',admin],['Ventas',sales],['Sin destino especificado',raised-field-admin-sales]]) {
+      if(total) bar(actions,name,total,n);
+    }
+    actions.append(node('p','','Los porcentajes usan todos los casos del mes. Un caso puede incluir una visita y un escalamiento.'));
+    pair.append(topics,actions);
+    root.append(pair);
+
+    function table(heading,head,rows) {
+      const box=card(heading),wrap=node('div','tablewrap'),el=node('table');
+      const headerRow=el.createTHead().insertRow(),tbody=el.createTBody();
+      for (const name of head) headerRow.append(node('th','',name));
+      for(const [label,values,selected] of rows) {
+        const tr=tbody.insertRow();
+        if(selected) tr.className='rp-picked';
+        tr.append(node('th','',label));
+        for(const value of values) tr.append(node('td','',value));
+      }
+      wrap.append(el);
+      box.append(wrap);
+      root.append(box);
+    }
+    const columns=['Casos','Finalizados','Abiertos','Sin estado','Escalados','% de cierre'];
+    const cells=([total,yes,no,up])=>[total,yes,no,total-yes-no,up,percent(yes,total)];
+    if (m.sites.length) table('Resultados por sede',['Sede',...columns],
+      m.sites.slice().sort((a,b)=>b[1]-a[1]).map(([id,...values])=>[sites[id],cells(values)]));
+    table('Histórico de seguimiento',['Mes de contacto','Días',...columns],
+      data.months.slice().reverse().map(x=>[monthLabel(x),[range(x),...cells(x.counts)],x===m]));
+    const guide=node('details','card');
+    guide.append(node('summary','','Cómo se cuentan los casos'),
+      node('p','','Se incluyen los seguimientos con motivo de soporte técnico y al menos tres contactos registrados en DAKSO. Se excluyen chats de prueba y cantidades sin confirmar. Se toma la cifra inicial de la columna de contactos, sin sumar las notas entre paréntesis.'),
+      node('p','','Los registros repetidos entre hojas con la misma fecha y hora, contrato, teléfono y cantidad de contactos se cuentan una sola vez. Se usa el último estado consignado. Un cliente puede tener varios casos.'),
+      node('p','','La fecha corresponde al contacto original. El estado puede actualizarse después. Los casos sin estado se incluyen en el total y se muestran aparte. La cobertura corresponde al archivo de seguimiento de DAKSO.'));
+    root.append(guide);
+  }
+
   const buttons = Array.from(menu.querySelectorAll('button'));
   const groups = [
     ['Visión general', ['Último corte', 'Dirección ejecutiva', 'Departamentos', 'Clientes y sedes']],
     ['Operación y equipo', ['Genesys Cloud', 'Personal', 'Rendimiento de agentes', 'Estados usuarios', 'Guardias y horarios']],
-    ['Canales y automatización', ['Thor y Dakso', 'Tipificaciones', 'Odoo', 'WhatsApp']],
+    ['Canales y automatización', ['Thor y Dakso', 'Tipificaciones', repeatPage, 'Odoo', 'WhatsApp']],
     ['Gestión y control', ['Gestión financiera', 'Impacto evolutivos', 'Incidentes y proyectos', 'Gestión regulatoria', 'Control de información']]
   ];
   const buttonLabel = b => (b.dataset.page || b.textContent).replace(/\s*🔒\s*/g, '').trim();
@@ -247,7 +417,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       b.dataset.ui1Label = labelText;
       const labelNode = node('span', 'ui1-nav-label');
       while (b.firstChild) labelNode.append(b.firstChild);
-      const name = entry === 'Último corte' || /Guardias|Estados/.test(entry) ? 'clock' : /agentes|Personal|Clientes/.test(entry) ? 'users' : /Thor|WhatsApp/.test(entry) ? 'message' : /Dirección/.test(entry) ? 'overview' : /Genesys|Departamentos|Impacto/.test(entry) ? 'chart' : /Control|regulatoria/.test(entry) ? 'check' : 'document';
+      const name = entry === 'Último corte' || /Guardias|Estados/.test(entry) ? 'clock' : /agentes|Personal|Clientes/.test(entry) ? 'users' : /Thor|WhatsApp|Reincidencias/.test(entry) ? 'message' : /Dirección/.test(entry) ? 'overview' : /Genesys|Departamentos|Impacto/.test(entry) ? 'chart' : /Control|regulatoria/.test(entry) ? 'check' : 'document';
       b.append(icon(name), labelNode);section.append(b);
     });
     menu.append(section);return section;
@@ -314,6 +484,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     status.append(node('span', '', 'Hora Venezuela'));
   }
   const descriptions = {
+    [repeatPage]:'Seguimiento de casos con tres o más contactos de soporte técnico en DAKSO.',
     'Dirección ejecutiva':'Resultados, servicio y automatización.',
     'Departamentos':'Compara la demanda y atención por área.',
     'Genesys Cloud':'Explora colas, canales y tiempos de atención.',
@@ -337,6 +508,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Genesys Cloud · '+new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(staff.date))+' · Hora de Venezuela · Una cuenta puede ser compartida.':
     'Inventario histórico de referencia.';
   const ownScope = {
+    [repeatPage]:'Selecciona el mes según la fecha del contacto original. Los estados reflejan el último seguimiento registrado.',
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
     'Personal':personnelScope,
     'Personal de Soporte':personnelScope,
@@ -1031,7 +1203,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     personnelPanel();
     departmentSLA();
     if (!host.querySelector('#tn-people')) {
-      showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();sectionLinks();
+      showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage)sectionLinks();
     }
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
@@ -1040,7 +1212,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   }
   function queueRefresh(){if(scheduled)return;scheduled=true;requestAnimationFrame(refresh);}
   const previousShow=show;
-  show=function(){const previousPage=currentPage;const result=previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
+  show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
     if(e.target.closest?.('#tn-people'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};

@@ -18,7 +18,7 @@ if (/<\/script/i.test(replacement)) throw Error('Unsafe script boundary');
 const built = html.replace(reader(html), () => replacement);
 fs.writeFileSync(page, built);
 const hashes = {};
-for(const name of ['index.html','daily-2026-12.enc.json','tipificaciones-2026-12.enc.json','presence-daily-2026-12.enc.json','seguimiento-incidentes.enc.json','comparativa-ejecutiva-historica.enc.json','thor-genesys-days.enc.json','automation/tipifications-ui-v1.js','automation/secure-loaders-v1.js']){
+for(const name of ['index.html','daily-2026-12.enc.json','tipificaciones-2026-12.enc.json','presence-daily-2026-12.enc.json','seguimiento-incidentes.enc.json','comparativa-ejecutiva-historica.enc.json','thor-genesys-days.enc.json','automation/tipifications-ui-v1.js','automation/secure-loaders-v1.js','automation/interface-update-v1.js','reincidencias-soporte.enc.json']){
   hashes[name] = crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex');
 }
 console.log('Dashboard SHA-256', JSON.stringify(hashes));
