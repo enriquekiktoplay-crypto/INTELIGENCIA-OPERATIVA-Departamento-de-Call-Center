@@ -56,6 +56,14 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   @media(max-width:1100px){#tn-roster .tn-date{grid-template-columns:1fr;justify-items:center;padding:5px 2px}#tn-roster .tn-date>strong{grid-row:auto}}
   @media(max-width:850px){#tn-roster .tn-band{grid-template-columns:1fr}#tn-roster .tn-week-grid{gap:3px}#tn-roster .tn-week{padding:5px}#tn-roster .tn-date{padding:4px 0}#tn-roster .tn-month-abbr{display:block;font-size:9px}#tn-roster .tn-range{display:block;margin:0}#tn-roster .tn-post{padding-left:4px;font-size:11px;overflow-wrap:anywhere}#tn-roster .tn-weekday{font-size:11px}#tn-roster .tn-month{padding:6px;font-size:12px}}
   @media print{#tn-roster .tn-cal{break-inside:auto;gap:5px}#tn-roster .tn-week{padding:4px}#tn-roster .tn-months{display:none}#tn-roster button.tn-date{display:grid!important;font-size:10px;padding:3px}#tn-roster .tn-band{grid-template-columns:1fr 3fr}#tn-roster .tn-post{font-size:11px}}
+  #tn-roster a.tn-chat{display:inline-flex;flex-direction:column;justify-content:center;align-items:flex-start;justify-self:start;gap:2px;min-height:42px;padding:2px 0;text-decoration:none;color:var(--ui1-text);line-height:1.4;border-radius:4px}
+  #tn-roster .tn-phone{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums;color:var(--ui1-accent);font-weight:600;font-size:12px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+  #tn-roster .tn-phone::before{content:"";height:8px;width:11px;display:inline-block;border:1.5px solid currentColor;border-radius:5px 5px 5px 0}
+  #tn-roster a.tn-chat:focus-visible{outline:2px solid var(--ui1-accent);outline-offset:3px}
+  #tn-roster a.tn-chat:hover strong{color:var(--ui1-accent)}
+  @media(max-width:1100px){#tn-roster .tn-band{grid-template-columns:1fr}}
+  @media(max-width:650px){#tn-roster .tn-leaders{grid-template-columns:1fr;gap:3px}#tn-roster .tn-post{grid-template-columns:minmax(70px,25%) 1fr;align-items:center;column-gap:6px}#tn-roster .tn-post strong{font-size:12px}#tn-roster .tn-chat{min-height:44px}}
+  @media print{#tn-roster a.tn-chat{display:inline-flex!important;min-height:0}#tn-roster .tn-phone{font-size:10px;color:inherit;text-decoration:none}#tn-roster .tn-phone::before,#tn-roster a.tn-chat::after{display:none}}
   #tn-people{display:grid;gap:16px;min-width:0;font-size:13px;line-height:1.5}
   #tn-people .card{margin:0;min-width:0;padding:18px}
   #tn-people :is(h3,h4,p){margin:0}
@@ -457,13 +465,18 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const section = title => {
       const card=node('section','card');card.append(node('h3','',title));root.append(card);return card;
     };
-    const contact = (cell,p) => {
-      cell.append(node('span','',p.name));
-      if (/^58\d{10}$/.test(p.phone||'')) {
-        const tel=node('a','','+'+p.phone);tel.href='tel:+'+p.phone;
-        cell.append(node('br'),tel);
-      }
-    };
+    function contact(cell,p) {
+      const name=node('strong','',p.name);
+      if(!/^584\d{9}$/.test(p.phone||'')){cell.append(name);return;}
+      const label='+'+p.phone.slice(0,2)+' '+p.phone.slice(2,5)+' '+p.phone.slice(5,8)+' '+p.phone.slice(8);
+      const link=node('a','tn-chat');
+      link.href='https://wa.me/'+p.phone;
+      link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';
+      link.title='Abrir WhatsApp de '+p.name;
+      link.setAttribute('aria-label',link.title+' · '+label+' · Se abre en otra pestaña');
+      link.append(name,node('span','tn-phone',label));
+      cell.append(link);
+    }
     // Weekly duty and individual shifts are independent. Use civil dates, even across years.
     const addDays=(iso,n)=>new Date(Date.parse(iso+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
     const weeks=weekends.map(w=>({...w,end:addDays(w.sat,6)})).sort((a,b)=>a.sat.localeCompare(b.sat));
@@ -486,7 +499,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       if(!week){el.append(node('span','tn-muted','Líderes pendientes de confirmación'));return el;}
       week.people.forEach((person,i)=>{
         const entry=node('div','tn-post');
-        entry.append(node('small','',roles[i]),node('strong','',person.name));el.append(entry);
+        entry.append(node('small','',roles[i]));contact(entry,person);el.append(entry);
       });
       return el;
     }
@@ -554,7 +567,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const btn=node('button','tn-month',name[0].toUpperCase()+name.slice(1));btn.type='button';
       btn.addEventListener('click',()=>showMonth(month));nav.append(btn);monthButtons.set(month,btn);
     }
-    calendar.append(nav,node('p','tn-muted','Cada guardia comienza el sábado y termina el viernes. Selecciona un día para consultar sus equipos. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.'),info,grid);
+    calendar.append(nav,node('p','tn-muted','Cada guardia comienza el sábado y termina el viernes. Selecciona un día para ver sus equipos. Pulsa el nombre o el teléfono de un líder para abrir su chat de WhatsApp. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.'),info,grid);
     const initial=[selectedDutyDay,today,days[1].date].find(d=>dated.includes(d))||dated[0];
     showMonth(initial.slice(0,7),initial);
     const guard=section('Líderes de guardia por semana');
@@ -1033,7 +1046,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
