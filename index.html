@@ -242,34 +242,67 @@ async function patchDec49(html,key){const raw=await crypto.subtle.decrypt({name:
  const startState65=code.indexOf(' function states(){');
  const endState65=code.indexOf(' function executive(){',startState65);
  if(startState65<0||endState65<0)throw Error('Anclas de estados no encontradas');
- const selectJS65=" let stateDay65='Promedio diario'; window.decDay65=v=>{stateDay65=v;show(currentPage)};\n";
+ const selectJS65=" let stateDay65='Promedio diario por agente',agent65='Todos'; window.decAgent65=v=>{agent65=v;show(currentPage)}; window.decDay65=v=>{stateDay65=v;show(currentPage)};\n";
  const dataJS65=' const dayPresence65='+JSON.stringify(dailyPresence65).replace(/</g,'\\u003c')+';\n';
  const result65=code.slice(0,startState65)+dataJS65+selectJS65+`function states(){
  const available=dayPresence65&&Array.isArray(dayPresence65.days)?dayPresence65.days:[];
- const average="Promedio diario";
+ const average="Promedio diario por agente";
  const options=[average,...available.map(x=>x.date)];
  if(!options.includes(stateDay65)) stateDay65=average;
  const day=available.find(x=>x.date===stateDay65);
- const title=day?day.date.slice(8)+"/12/2026":average+" · 01/12 al "+d.date.slice(8)+"/12/2026";
+ const title=day?"Promedio por agente · "+day.date.slice(8)+"/12/2026":average+" · 01/12 al "+d.date.slice(8)+"/12/2026";
  const users=(day?day.rows:d.state.rows).map(([id,name])=>({id,name,dept:classify(id,name)}));
  const deptOptions=["Todos",...new Set(users.map(x=>x.dept).filter(x=>x!=="Todos").sort())];
  if(!deptOptions.includes(sd))sd="Todos";
- const all=users.filter(r=>sd==="Todos"||r.dept===sd);
- const filter='<div class="grid">'+select("Fecha / período",options,stateDay65,"decDay65")+select("Departamento",deptOptions,sd,"dec49sd")+'</div>';
+ const names=new Map(),seen=new Map();
+ for(const u of users) names.set(u.name,(names.get(u.name)||0)+1);
+ for(const u of users){
+   seen.set(u.name,(seen.get(u.name)||0)+1);
+   u.label=names.get(u.name)>1?u.name+" ("+seen.get(u.name)+")":u.name;
+ }
+ const group=users.filter(r=>sd==="Todos"||r.dept===sd);
+ const labels=["Todos",...group.map(u=>u.label).sort((a,b)=>a.localeCompare(b,"es"))];
+ if(!labels.includes(agent65))agent65="Todos";
+ const all=group.filter(u=>agent65==="Todos"||u.label===agent65);
+ const filter='<div class="grid">'+select("Fecha / período",options,stateDay65,"decDay65")+select("Departamento",deptOptions,sd,"dec49sd")+select("Agente",labels,agent65,"decAgent65")+'</div>';
  if(!available.length)return card("Estados · "+title,filter+note("Promedio diario no disponible. Falta el detalle de jornadas verificado para este corte."));
  const indexedDays=available.map(dia=>({date:dia.date,users:new Map(dia.rows.map(row=>[row[0],row[2]]))}));
  const selected=day?indexedDays.filter(dia=>dia.date===day.date):indexedDays;
  const valid=ms=>Number.isFinite(ms)&&ms>=0;
- // Each dimension has its own coverage. Sum the team's time first, then average over dates.
- const totals={P:new Map(),R:new Map()},coverage={P:0,R:0};
- for(const dia of selected){
-   const seen=new Set();
-   for(const user of all)for(const [type,name,ms] of dia.users.get(user.id)||[]){
-     if((type!=="P"&&type!=="R")||!valid(ms))continue;
-     seen.add(type);
-     const m=totals[type];m.set(name,(m.get(name)||0)+ms);
+ const clock=ms=>{
+   if(!valid(ms))return "N/D";
+   const sec=Math.round(ms/1000);
+   return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,"0")).join(":");
+ };
+ // One observation per distinct account and connected date. Only the affected dimension
+ // is excluded when a source duration exceeds a full calendar day.
+ function measure(values){
+   const result={P:new Map(),R:new Map(),badR:false};
+   if(!values)return result;
+   const sums={P:0,R:0};let online=false;
+   for(const [t,n,ms] of values){
+     if((t!=="P"&&t!=="R")||!valid(ms))continue;
+     if(t==="P"&&n!=="Desconectado"&&ms>0)online=true;
+     sums[t]+=ms;
+     result[t].set(n,(result[t].get(n)||0)+ms);
    }
-   for(const type of seen)coverage[type]++;
+   if(!online||sums.P>86400000){result.P.clear();result.R.clear();}
+   else if(sums.R>86400000){result.R.clear();result.badR=true;}
+   return result;
+ }
+ const totals={P:new Map(),R:new Map()},coverage={P:0,R:0},agents={P:0,R:0};
+ let badRouting=0;
+ for(const user of all){
+   user.observations=selected.map(dia=>measure(dia.users.get(user.id)));
+   for(const obs of user.observations){
+     if(obs.badR)badRouting++;
+     for(const t of ["P","R"]){
+       if(!obs[t].size)continue;
+       coverage[t]++;
+       for(const [name,ms] of obs[t])totals[t].set(name,(totals[t].get(name)||0)+ms);
+     }
+   }
+   for(const t of ["P","R"])if(user.observations.some(obs=>obs[t].size))agents[t]++;
  }
  const p=totals.P,routing=totals.R;
  const stateOptions=[...new Set([...p.keys(),...routing.keys()])];
@@ -277,45 +310,44 @@ async function patchDec49(html,key){const raw=await crypto.subtle.decrypt({name:
  const dimension=p.has(st)?"P":"R";
  const ranked=[];
  for(const user of all){
-   let sum=0,count=0;
-   for(const dia of selected){
-     const values=dia.users.get(user.id)||[];
-     if(!values.some(v=>v[0]===dimension&&valid(v[2])))continue;
-     count++;
-     for(const [type,name,ms] of values)if(type===dimension&&name===st&&valid(ms))sum+=ms;
-   }
-   if(count&&sum>0)ranked.push({...user,ms:sum/count,count});
+   const shifts=user.observations.filter(o=>o[dimension].size);
+   if(!shifts.length)continue;
+   const ms=shifts.reduce((sum,o)=>sum+(o[dimension].get(st)||0),0)/shifts.length;
+   ranked.push({label:user.label,dept:user.dept,ms,count:shifts.length});
  }
  ranked.sort((a,b)=>b.ms-a.ms);
- const hours=type=>[...totals[type]].filter(([name])=>type!=="P"||name!=="Desconectado")
-   .map(([name,ms])=>[name,ms/3600000/coverage[type]]);
- const plot=type=>exPlot(hours(type),{suffix:" h",format:v=>f(v)+(day?" h":" h/día")});
- const metrics=[["Usuarios del filtro",all.length]];
- if(!day)metrics.push(["Días con presencia",coverage.P+" de "+selected.length],["Días con enrutamiento",coverage.R+" de "+selected.length]);
- const explanation=day?"Horas del día seleccionado.":"Horas del equipo por día. Cada gráfico divide las horas registradas entre los días con datos de esa dimensión. El ranking usa los días con datos de cada usuario.";
- const source="Genesys Cloud · Hora de Venezuela. Presencia y enrutamiento se consultan por separado. Se incluyen cuentas técnicas y compartidas. Los datos no disponibles se indican como N/D.";
+ const plot=t=>{
+   if(!coverage[t])return note("Sin jornadas con datos válidos para esta selección.");
+   const bars=[...totals[t]].filter(([n])=>t!=="P"||n!=="Desconectado")
+     .map(([n,ms])=>[n,ms/coverage[t]/3600000]);
+   return exPlot(bars,{suffix:" h",format:h=>clock(h*3600000)});
+ };
+ const metrics=[["Agentes con conexión",agents.P],["Jornadas con conexión",coverage.P],["Jornadas con enrutamiento",coverage.R]];
+ const explanation="Cada agente cuenta una vez por día con conexión. El tiempo de cada estado se divide entre las jornadas con datos válidos. La tabla usa los días de cada agente. Formato HH:MM:SS.";
+ const source="Genesys Cloud · Hora de Venezuela. Cada cuenta representa a un agente, incluidas las cuentas técnicas y compartidas.";
+ const routingNote="El enrutamiento incluye "+agents.R+" cuentas. Fuera de cola puede incluir tiempo sin conexión."+(badRouting?" Se excluyeron del promedio de enrutamiento "+badRouting+" registros diarios con más de 24 h.":"");
  const matrixRows=all.map(user=>{
    const details=indexedDays.map(day=>{
      const values=day.users.get(user.id)||[];
      const times=values.map(([type,name,ms])=>escA((type==='P'?'Presencia':'Enrutamiento')+' · '+name)+' '+escA(dur(ms))).join('<br>');
      return '<tr><td>'+day.date.slice(8)+'</td><td>'+(times||'N/D')+'</td></tr>';
    }).join('');
-   const person='<details><summary>'+escA(user.name)+'</summary><table><tr><th>Día</th><th>Detalle por estado</th></tr>'+details+'</table></details>';
+   const person='<details><summary>'+escA(user.label)+'</summary><table><tr><th>Día</th><th>Detalle por estado</th></tr>'+details+'</table></details>';
    return [person,...indexedDays.map(day=>{
      const values=day.users.get(user.id);
-     const dimension=p.has(st)?'P':'R';
-     if(!values?.some(v=>v[0]===dimension&&Number.isFinite(v[2])))return 'N/D';
-     const ms=values.filter(v=>v[0]===dimension&&v[1]===st).reduce((sum,v)=>sum+v[2],0);
-     return '<span style="display:block;padding:.3rem;background:rgba(24,160,135,'+Math.min(.65,ms/86400000*.65)+')">'+(ms/3600000).toLocaleString('es-VE',{maximumFractionDigits:2})+' h</span>';
+     const observation=measure(values)[dimension];
+     if(!observation.size)return 'N/D';
+     const ms=observation.get(st)||0;
+     return '<span style="display:block;padding:.3rem;background:rgba(24,160,135,'+Math.min(.65,ms/86400000*.65)+')">'+clock(ms)+'</span>';
    })];
  });
  const matrix=available.length?'<details class="card"><summary>Horas por usuario y día · '+escA(st)+'</summary><div style="overflow:auto;max-height:32rem">'+table(['Usuario',...available.map(day=>day.date.slice(8))],matrixRows)+'</div></details>':'';
- const columns=day?["Usuario","Departamento","Tiempo"]:["Usuario","Departamento","Promedio diario","Días con datos"];
- const rows=ranked.map(r=>[escA(r.name),escA(r.dept),dur(r.ms),...(day?[]:[r.count])]);
+ const columns=day?["Agente","Departamento","Tiempo del día"]:["Agente","Departamento","Promedio diario","Días con datos"];
+ const rows=ranked.map(r=>[escA(r.label),escA(r.dept),clock(r.ms),...(day?[]:[r.count])]);
  const ranking=stateOptions.length?'<div class="grid">'+select("Estado",stateOptions,st,"dec49st")+'</div>'+table(columns,rows):note("Sin registros para este filtro.");
  return card("Estados · "+title,filter+k(metrics)+plot("P")+note(explanation+" "+source))
-    +card("Enrutamiento · "+title,plot("R"))
-    +card("Ranking por estado y departamento · "+title,ranking)+(stateOptions.length?matrix:"");
+    +card("Enrutamiento · "+title,plot("R")+note(routingNote))
+    +card("Detalle por agente · "+(day?day.date.slice(8)+"/12/2026":"Promedio diario"),ranking)+(stateOptions.length?matrix:"");
 }
 `+code.slice(endState65);
  return html.slice(0,at)+result65+html.slice(at);}
