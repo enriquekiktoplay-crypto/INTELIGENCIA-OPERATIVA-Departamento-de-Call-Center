@@ -237,18 +237,40 @@ function validateSupportFollowup(data) {
 }
 if (typeof module === 'object' && module.exports) module.exports.validateSupportFollowup = validateSupportFollowup;
 
-// Historical review is sealed separately so subsequent workbook refreshes retain its original scope.
-async function loadCaseReview(key, envelope) {
+// The comparison keeps the dates of the original review when the workbook is refreshed.
+function validateCaseReview(review) {
+  const check=ok=>{if (!ok) throw Error('Contraste de reincidencias inválido');};
+  const exact=(record,fields)=>check(record && Object.keys(record).length===fields.length &&
+    fields.every(k=>Object.hasOwn(record,k)));
+  const uint=n=>Number.isSafeInteger(n) && n>=0 && n<=1000000000;
+  const date=d=>typeof d==='string' && /^20\d\d-\d\d-\d\d$/.test(d) &&
+    new Date(d+'T00:00:00Z').toJSON()?.slice(0,10)===d;
+  exact(review,['kind','months','sample']);
+  check(review.kind==='support-review-v2' && Array.isArray(review.months) && review.months.length>0);
+  let last='';
+  const counts=['rows','reported','unique','same','lower','higher','zero','minThree','rolling','same24','multi'];
+  for(const m of review.months){
+    exact(m,['from','through',...counts]);
+    check(date(m.from) && date(m.through) && m.from<=m.through &&
+      m.from.slice(0,7)===m.through.slice(0,7) && m.from.slice(0,7)>last && counts.every(k=>uint(m[k])));
+    check(m.rows>0 && m.reported>=3*m.rows && m.same+m.higher+m.lower===m.rows && m.zero<=m.lower &&
+      m.same+m.higher<=m.minThree && m.minThree<=m.rolling && m.rolling<=m.rows-m.zero &&
+      m.same24<=m.lower-m.zero && m.multi<=m.rows && m.unique>=3*m.minThree);
+    last=m.through.slice(0,7);
+  }
+  const s=review.sample;
+  if(s!==null){
+    const fields=['total','linked','repeat','web','threshold'];
+    exact(s,['through','date',...fields]);
+    check(date(s.date) && s.date>s.through && review.months.some(m=>m.through===s.through) &&
+      fields.every(k=>uint(s[k])) && s.repeat+s.web+s.threshold<=s.total && s.linked<=s.total);
+  }
+  return review;
+}
+async function loadCaseReview(key,envelope) {
   try {
-    const r=await decryptOperationalEnvelopeV1(envelope,key);
-    const fields=['rows','same','higher','lower','minThree','rolling','unique','reported','sample','linked','repeat','web','threshold'];
-    if (r.kind!=='support-review-v1' || Object.keys(r).length!==fields.length+3 ||
-        !/^20\d\d-\d\d-\d\d$/.test(r.through) || !/^20\d\d-\d\d-\d\d$/.test(r.sampleDate) ||
-        !fields.every(f=>Number.isSafeInteger(r[f]) && r[f]>=0) ||
-        r.same+r.higher+r.lower!==r.rows || r.minThree>r.rolling || r.rolling>r.rows || r.repeat+r.web+r.threshold>r.sample ||
-        r.linked>r.sample || r.same>r.minThree) return;
-    daily65.supportReview=r;
-  } catch { /* A separate historical review must not prevent monthly updates. */ }
+    daily65.supportReview=validateCaseReview(await decryptOperationalEnvelopeV1(envelope,key));
+  } catch { /* Allow monthly workbook updates even if the review is unavailable. */ }
 }
 
 async function loadSupportFollowup(key,envelope) {
@@ -257,7 +279,7 @@ async function loadSupportFollowup(key,envelope) {
     const data = await decryptOperationalEnvelopeV1(envelope,key);
     daily65.supportFollowup = validateSupportFollowup(data);
     delete daily65.supportReview;
-    await loadCaseReview(key,{"version":1,"publicKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEshs/98pVeduJLzN1whUPPT/2N84N57kTzqehClUv9gvrL+JrKWrxUEgFGOmKTUGuz8ExHwybozzwl15KgudadQ==","ephemeral":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESoHQvh+hLrwIdTl/T3St0MjVYdwRKRSVdBy4Wioi8WSze0WpkSzjzC3v7fP9lLUaVstuzyJ5FJlLRr4SweiZNQ==","salt":"U4rOsRO53q2J3Y95VPoUMw==","iv":"3sOvZfTIXC0oLCEs","ciphertext":"aFGO0807U2Oo0cVMygyb81Rp/4Kv0srUhuKjrmXBqup+kRp3QcU4FL96BfdIDvwSMl5wzuzrtOuccyu7z3RkWySmpaX1dFfbVqCe7fCLKr/sgjEyVbv/0BaGwzHG5w5gnd2bAgf1zTPmWxxmQDGgIfXN0ZhIFRsjQuoQ6jfmZx7bVk8WNXcSTB1SA99OwtZKV2eZJtBg+TREDREGWAlLTgjExmFBXNOdk64fq8taUkS+6+zOUDPdWiQLJOQuI8osH+jDpe6YSNrCRS4eHmeX/ndqO+N50TZDbtD1U30u2/RPp3vT2hFqNOfgPoRVNH402zpfDaP7hg=="});
+    await loadCaseReview(key,{"version":1,"publicKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEshs/98pVeduJLzN1whUPPT/2N84N57kTzqehClUv9gvrL+JrKWrxUEgFGOmKTUGuz8ExHwybozzwl15KgudadQ==","ephemeral":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkLraJ/7SDdy4iNwxYaiA1hlcIvGarSNG93ToLlxgD2rxIpk1XHY33Vfh1bYWVAhgvIsU4gAlZ5blzGeItWr6ow==","salt":"I8i+5g8F0pzt4FIawzXiKg==","iv":"kYTDjCas15wcHKI+","ciphertext":"PRPLhPmLi0GAa4OZp1BnP2/J++2Ce3s7LHEXJ/yu3MinVI33iF/n/p5x989anCtarJJXskIhJT7MsSf4Rx6TdDOu3yrej2afCAagoBosi2yGeCxq7WR1YGWNGgpzDoSqyjJLfdjmpfxklHe1U4DuoZ1l4QpYdyhz1TfRo0StSc88PHbhufd6hrtjZmAYa925Kgr67Ceh8b72D92dw44owAd/F7GcecsXtPZ2Y4MvRX8J6+rDF0jAIlCTTSBLoRaW4DV7GwRdIKK63pYoO3fzzvqYwVS/nMB8FsU35oa1xeNqW+DY1zjd/rnmqMQjd8jCZE5Ufix4lnB2BtW2STSE1gdWOONDnllazB4B4WwWOgYQw+9QlUrfjN9c2VLJDUzniDB/UH38NdhY26k158thTdIaPUSFT9/QYoBxXMYJTvqY73YI3XMSqGu8+Rds3ZeS5w=="});
   } catch { /* Keep the incident feed available when the support seal fails. */ }
 }
 

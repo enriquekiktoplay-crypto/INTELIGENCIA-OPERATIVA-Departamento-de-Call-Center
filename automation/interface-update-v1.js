@@ -81,6 +81,20 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     #tn-repeat .rp-top small{font-size:11px}
     #tn-repeat .rp-link{color:inherit}
   }
+  #tn-repeat .rp-reasons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;margin:10px 0 16px}
+  #tn-repeat .rp-reasons .rp-bar{margin:0;padding:10px 0;border-bottom:1px solid var(--ui1-border)}
+  #tn-repeat .rp-topics details .card{padding:12px 0 0;box-shadow:none;border:0}
+  #tn-repeat .rp-topics details summary{color:var(--ui1-accent)}
+  #tn-repeat .rp-compare h3{margin-bottom:6px}
+  #tn-repeat .rp-compare .rp-stats{margin:14px 0}
+  #tn-repeat .rp-compare .rp-gap{align-content:start}
+  #tn-repeat .rp-compare .rp-gap strong{font-size:22px}
+  #tn-repeat .rp-compare .rp-gap:nth-child(3) strong{color:var(--ui1-accent)}
+  #tn-repeat .rp-compare .rp-gap:nth-child(4) strong{color:#9b5311}
+  html[data-theme=dark] #tn-repeat .rp-compare .rp-gap:nth-child(4) strong{color:#ffd199}
+  #tn-repeat .rp-compare details{margin-top:12px}
+  @media(max-width:1190px){#tn-repeat .rp-reasons{grid-template-columns:1fr}}
+  @media print{#tn-repeat .rp-topics,#tn-repeat .rp-topics details .card{break-inside:auto}#tn-repeat .rp-topics tr{break-inside:avoid}}
   #tn-roster{display:grid;gap:16px;margin:0 0 16px;min-width:0}
   #tn-roster .card{margin:0;min-width:0}
   #tn-roster .tn-weekday{text-align:center;color:var(--ui1-muted);font-weight:600}
@@ -428,18 +442,67 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         summary.append(row);
       }
       root.append(summary);
+      const topics=card('Tipificaciones · Todos los meses');
+      topics.classList.add('rp-topics');
+      const byMonth=data.months.map(x=>new Map(x.reasons));
+      const sums=new Map();
+      for (const dist of byMonth) for (const [id,qty] of dist) sums.set(id,(sums.get(id)??0)+qty);
+      const ranked=[...sums].sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+      if (!ranked.length) topics.append(node('p','','Sin casos para este período.'));
+      else {
+        topics.append(node('p','','Motivos con más casos. Los porcentajes se calculan sobre los '+fmt(n)+' casos de todos los meses disponibles.'));
+        const topReasons=node('div','rp-reasons');
+        for (const [id,qty] of ranked.slice(0,8)) bar(topReasons,reasons[id],qty,ranked[0][1]);
+        const full=node('details');
+        full.append(node('summary','','Ver todas las tipificaciones por mes ('+fmt(ranked.length)+')'));
+        const matrix=ranked.map(([id,qty])=>[reasons[id],[...byMonth.map(x=>fmt(x.get(id)??0)),fmt(qty),percent(qty,n)]]);
+        matrix.push(['Total',[...data.months.map(x=>fmt(x.counts[0])),fmt(n),percent(n,n)],true]);
+        table('Distribución mensual',['Tipificación',...data.months.map(monthLabel),'Total','% del total'],matrix,full);
+        full.append(node('p','','Cada caso se cuenta en el mes del contacto original. Los meses parciales tienen la cobertura indicada arriba.'));
+        topics.append(topReasons,full);
+      }
+      root.append(topics);
       return;
     }
 
-    const checked=snapshot.supportReview;
-    if (checked && checked.through.slice(0,7)===m.month) {
-      const checkCard=card('Contraste con DAKSO · del 1 al '+stamp(checked.through));
-      const textLine=s=>checkCard.append(node('p','',s));
-      textLine('El Excel registra '+fmt(checked.reported)+' contactos en '+fmt(checked.rows)+' casos. DAKSO registra '+fmt(checked.unique)+' conversaciones distintas con participación del cliente, por teléfono y fecha de inicio en Venezuela.');
-      textLine('La cantidad coincide en '+fmt(checked.same)+' casos. De los '+fmt(checked.rows-checked.same)+' restantes, DAKSO registra menos contactos en '+fmt(checked.lower)+' y más en '+fmt(checked.higher)+'.');
-      textLine(fmt(checked.minThree)+' casos alcanzan tres conversaciones en el día y '+fmt(checked.rolling)+' alcanzan ese umbral en las 24 horas que terminan con el último contacto del día. Revisar el período y el motivo antes de cambiar un registro. Esta revisión conserva las cifras originales del Excel.');
-      textLine('Muestra del '+stamp(checked.sampleDate)+' · De '+fmt(checked.sample)+' chats recientes, '+fmt(checked.sample-checked.web)+' tenían teléfono comparable y '+fmt(checked.linked)+' coincidieron con el archivo. Se detectaron '+fmt(checked.repeat)+' números con dos contactos en 24 horas y '+fmt(checked.threshold)+' con tres o más. El chat web quedó sin identificar. La muestra se excluye del cierre anterior.');
-      root.append(checkCard);
+    const review=snapshot.supportReview;
+    const checked=review?.months?.find(x=>x.from.slice(0,7)===m.month);
+    if (checked) {
+      const block=card('Contraste con DAKSO · '+stamp(checked.from)+' – '+stamp(checked.through));
+      block.classList.add('rp-compare');
+      const different=checked.lower+checked.higher;
+      block.append(node('p','','Se compararon '+fmt(checked.rows)+' casos por teléfono y fecha de inicio en Venezuela. Cada conversación con mensajes del cliente se cuenta una vez.'));
+      const summary=node('div','rp-stats');
+      for (const [label,value,note] of [
+        ['Contactos en el Excel',checked.reported,'Según el seguimiento de soporte'],
+        ['Conversaciones en DAKSO',checked.unique,'ID distintos en las fechas revisadas'],
+        ['Casos con igual cantidad',checked.same,percent(checked.same,checked.rows)+' del total revisado'],
+        ['Casos con diferencias',different,fmt(checked.lower)+' con menos y '+fmt(checked.higher)+' con más en DAKSO']
+      ]) {
+        const box=node('div','rp-gap');
+        box.append(node('small','',label),node('strong','',fmt(value)),node('small','',note));
+        summary.append(box);
+      }
+      block.append(summary);
+      const line=s=>block.append(node('p','',s));
+      line('En '+fmt(checked.minThree)+' casos hubo al menos tres conversaciones el mismo día. Al contar las 24 horas que terminan con el último contacto de ese día, '+fmt(checked.rolling)+' casos alcanzan ese umbral.');
+      if (checked.zero) line('El grupo con menos contactos incluye '+fmt(checked.zero)+(checked.zero===1?' caso sin conversación localizada':' casos sin conversación localizada')+' para el teléfono y la fecha indicados. Conviene verificar esos datos.');
+      if (checked.through!==m.month+'-'+String(m.days.at(-1)[0]).padStart(2,'0') ||
+          checked.from!==m.month+'-'+String(m.days[0][0]).padStart(2,'0') ||
+          checked.rows!==n || checked.reported!==contacts) {
+        line('Este cruce conserva el corte indicado en su título. Los indicadores superiores reflejan el Excel actualizado.');
+      }
+      const extra=node('details');
+      extra.append(node('summary','','Cómo se compararon los contactos'));
+      extra.append(node('p','','De los '+fmt(different)+' casos con diferencias, '+fmt(checked.same24)+' coinciden al usar la ventana de 24 horas. Esta segunda comprobación conserva el conteo diario y las cifras originales del Excel.'));
+      if (checked.multi) extra.append(node('p','','En '+fmt(checked.multi)+(checked.multi===1?' fila con varios teléfonos se reunieron':' filas con varios teléfonos se reunieron')+' los ID de todos los números registrados, sin duplicados.'));
+      extra.append(node('p','','El conteo considera todos los motivos. Para confirmar una misma falla, revisa el contrato y la descripción del caso. Outbound cuenta respuestas dentro del chat.'));
+      block.append(extra);
+      const sample=review.sample;
+      if (sample && sample.through===checked.through) {
+        line('Muestra del '+stamp(sample.date)+' · De '+fmt(sample.total)+' chats recientes, '+fmt(sample.total-sample.web)+' tenían teléfono comparable y '+fmt(sample.linked)+' coincidieron con el archivo. Se detectaron '+fmt(sample.repeat)+' números con dos contactos en 24 horas y '+fmt(sample.threshold)+' con tres o más. El chat web quedó sin identificar. La muestra se excluye del cierre anterior.');
+      }
+      root.append(block);
     }
     const dayCard=card('Casos por día de contacto');
     const plot=node('div','rp-plot');
@@ -491,7 +554,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     pair.append(topics,actions);
     root.append(pair);
 
-    function table(heading,head,rows) {
+    function table(heading,head,rows,destination=root) {
       const box=card(heading),wrap=node('div','tablewrap'),el=node('table');
       const headerRow=el.createTHead().insertRow(),tbody=el.createTBody();
       for (const name of head) headerRow.append(node('th','',name));
@@ -510,7 +573,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       }
       wrap.append(el);
       box.append(wrap);
-      root.append(box);
+      destination.append(box);
     }
     const columns=['Casos','Finalizados','Abiertos','Sin estado','Escalados','% de cierre'];
     const cells=([total,yes,no,up])=>[total,yes,no,total-yes-no,up,percent(yes,total)];
