@@ -126,7 +126,7 @@ test('native sealer decrypts through browser loaders with a synthetically wrappe
   assert.equal(env.history()['2026-11'].genesys.daily.length, 30);
   assert.equal(env.history()['2026-11'].thor.daily.length, 30);
   assert.equal(env.warnings.length, 0);
-  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json', 'reincidencias-soporte.enc.json']);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json']);
   assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
 });
 
@@ -493,7 +493,7 @@ test('support summary only accepts reconciled aggregates, loads independently an
     month:'2026-12',counts:[3,1,1,2,12,1,1,1,0,0,1],days:[[1,2],[2,1]],
     sites:[[0,2,1,0,1],[1,1,0,1,1]],reasons:[[0,1],[1,2]]
   }]};
-  const path = 'reincidencias-soporte.enc.json';
+  const path = 'seguimiento-incidentes.enc.json';
   const envelope = env.seal(data);
   const validate = env.context.validateSupportFollowup;
   for (const invalid of [
@@ -507,11 +507,40 @@ test('support summary only accepts reconciled aggregates, loads independently an
   }
   env.routes.set('daily-2026-12.enc.json',env.seal(dailyFixture()));
   await env.context.loadDaily65(env.key);
-  env.routes.set(path,envelope);
+  const incidents={kind:'incident-followup',date:'2026-12-02',items:[
+    {date:'2026-12-02',type:'Proyecto',status:'Activo',title:'Test',source:'Test',update:'Test',next:'Test'}
+  ]};
+  const base=env.seal(incidents);
+  env.routes.set(path,{...base,supportFollowup:envelope});
   await env.context.loadTipificationsV1(env.key);
+  assert.deepEqual(clone(env.daily().incidentFollowup),incidents);
+  assert.equal(env.requests.filter(r=>r.name===path).length,1);
   assert.deepEqual(clone(env.daily().supportFollowup),data);
-  env.routes.set(path,{...envelope,ciphertext:corrupt(envelope.ciphertext)});
-  await env.context.loadSupportFollowup(env.key);
+  env.routes.set(path,{...base,supportFollowup:{...envelope,ciphertext:corrupt(envelope.ciphertext)}});
+  await env.context.loadIncidentFollowup(env.key);
+  assert.equal(env.daily().supportFollowup,undefined);
+  assert.deepEqual(clone(env.daily().incidentFollowup),incidents);
+  env.routes.set(path,{...base,ciphertext:corrupt(base.ciphertext),supportFollowup:envelope});
+  await env.context.loadIncidentFollowup(env.key);
+  assert.deepEqual(clone(env.daily().supportFollowup),data);
+  env.routes.set(path,base);
+  await env.context.loadIncidentFollowup(env.key);
   assert.equal(env.daily().supportFollowup,undefined);
   assert.equal(env.daily().loadStatus,'daily');
+});
+
+test('the support deep link selects only the intended page after login and keeps default navigation intact', () => {
+  const context=vm.createContext({
+    daily65:dailyFixture(),tipificationsV1:null,tipificationsHistoryV1:{},
+    modules:['function installDashboardUpdateV2(){}','function installFinancialUpdateV2(){}',
+      'function installOperationalQualityV2(){}','function installTipificationsV1(){}',
+      'function installInterfaceUpdateV1(){globalThis.ready=true;}']
+  });
+  vm.runInContext(source('load-update-v2.js')+'\nrevisionV2={};revisionSourcesV2=modules;',context);
+  const html=context.patchRevisionV2('<script>var currentPage="home";function show(name){if(ready)globalThis.page=name;}</script>');
+  for(const [search,page] of [['?seccion=reincidencias','Reincidencias de soporte'],['','home'],['?seccion=arbitrary','home']]){
+    const ctx=vm.createContext({location:{search},URLSearchParams});
+    vm.runInContext(html.slice(8,-9),ctx);
+    assert.equal(ctx.page,page);
+  }
 });

@@ -6,6 +6,29 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const page = path.join(root,'index.html');
 const html = fs.readFileSync(page,'utf8');
+// Both feeds are independently sealed. Keep the existing distribution path.
+const followupFile = path.join(root, 'seguimiento-incidentes.enc.json');
+const incident = JSON.parse(fs.readFileSync(followupFile, 'utf8'));
+const support = JSON.parse(fs.readFileSync(path.join(root, 'reincidencias-soporte.enc.json'), 'utf8'));
+const recipient = JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)[1]).publicKey;
+function verifySeal(e) {
+  const valid = (s,n) => typeof s==='string' && /^[A-Za-z0-9+/]+=*$/.test(s) &&
+    (n ? Buffer.from(s,'base64').length===n : Buffer.from(s,'base64').length>16);
+  if (!e || Object.keys(e).sort().join(',')!=='ciphertext,ephemeral,iv,publicKey,salt,version' ||
+      e.version!==1 || e.publicKey!==recipient || !valid(e.ephemeral,91) || !valid(e.iv,12) ||
+      !valid(e.salt,16) || !valid(e.ciphertext)) throw Error('Invalid encrypted follow-up');
+}
+const {supportFollowup:previous, ...original} = incident;
+verifySeal(original);
+verifySeal(support);
+if (JSON.stringify(previous)!==JSON.stringify(support)) {
+  if (!process.argv.includes('--pack-followups')) throw Error('Run --pack-followups to sync the encrypted support summary');
+  fs.writeFileSync(followupFile,JSON.stringify({...original,supportFollowup:support})+'\n');
+}
+if (process.argv.includes('--pack-followups')) {
+  console.log('Encrypted follow-ups ready');
+  process.exit(0);
+}
 const source = fs.readFileSync(path.join(__dirname,'secure-loaders-v1.js'),'utf8');
 function reader(text) {
   const start = text.indexOf('async function decryptOperationalEnvelopeV1(');
