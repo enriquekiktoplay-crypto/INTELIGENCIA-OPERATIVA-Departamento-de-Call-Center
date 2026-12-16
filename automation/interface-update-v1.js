@@ -38,6 +38,49 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   @media(max-width:1070px){#tn-repeat .rp-stats{grid-template-columns:1fr 1fr}#tn-repeat .rp-pair{grid-template-columns:1fr}}
   @media(max-width:540px){#tn-repeat .card{padding:12px}#tn-repeat label{display:grid;gap:6px;width:100%}#tn-repeat select{margin-left:0;width:100%}#tn-repeat .rp-stats{gap:8px}#tn-repeat .rp-stat strong{font-size:23px}#tn-repeat .rp-bar{grid-template-columns:1fr 68px;gap:6px}#tn-repeat .rp-bar span:first-child{grid-column:1/-1}}
   @media print{#tn-repeat .rp-column{min-width:0}#tn-repeat .rp-plot{gap:2px}#tn-repeat .card{break-inside:avoid}#tn-repeat *{print-color-adjust:exact}}
+  .ui1-header.rp-scope #period,.ui1-header.rp-scope label[for=period]{display:none!important}
+  #tn-repeat .rp-filter{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+  #tn-repeat .rp-filter label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600}
+  #tn-repeat .rp-filter select{margin:0;min-height:38px;font-size:13px;cursor:pointer}
+  #tn-repeat .rp-back,#tn-repeat .rp-link{color:var(--ui1-accent);background:transparent;font:inherit;font-weight:600;border:0;box-shadow:none;padding:0;cursor:pointer}
+  #tn-repeat .rp-back{border:1px solid var(--ui1-border);border-radius:7px;padding:8px 12px;min-height:38px}
+  #tn-repeat .rp-back:hover{background:var(--ui1-soft)}
+  #tn-repeat .rp-link:hover{text-decoration:underline}
+  #tn-repeat .rp-months{container-type:inline-size}
+  #tn-repeat .rp-months h3{margin-bottom:5px}
+  #tn-repeat .rp-months>p{margin-bottom:16px}
+  #tn-repeat .rp-row{box-sizing:border-box;display:grid;grid-template-columns:1.85fr minmax(105px,3fr) repeat(6,minmax(0,1fr)) 86px;align-items:center;gap:10px;width:100%;text-align:right;font-size:13px;padding:15px 12px;line-height:1.45;font-variant-numeric:tabular-nums}
+  #tn-repeat .rp-row>:first-child{text-align:left}
+  #tn-repeat .rp-head{border-radius:7px;color:var(--ui1-muted);background:var(--ui1-soft);padding-block:9px;font-size:11px;font-weight:600}
+  #tn-repeat .rp-head>:nth-child(2){text-align:left}
+  #tn-repeat button.rp-row{cursor:pointer;background:transparent;color:inherit;font-family:inherit;font-weight:500;letter-spacing:normal;text-transform:none;border:0;border-bottom:1px solid var(--ui1-border);border-radius:0;box-shadow:none}
+  #tn-repeat button.rp-row:last-child{border-bottom:0}
+  #tn-repeat button.rp-row:is(:hover,:focus-visible){background:var(--ui1-soft);border-radius:6px;box-shadow:inset 3px 0 var(--ui1-accent)}
+  #tn-repeat .rp-name{display:grid;gap:4px;justify-items:start}
+  #tn-repeat .rp-name small{font-size:11px}
+  #tn-repeat .rp-columns{display:flex;align-items:center;gap:10px}
+  #tn-repeat .rp-columns .rp-track{flex:1;height:10px;background:var(--ui1-border)}
+  #tn-repeat .rp-columns b{min-width:3ch;font-size:16px}
+  #tn-repeat .rp-go{color:var(--ui1-accent);font-size:12px;font-weight:700}
+  #tn-repeat .rp-cell small,#tn-repeat .rp-unit{display:none}
+  @container (max-width:930px){
+    #tn-repeat .rp-head{display:none}
+    #tn-repeat button.rp-row{grid-template-columns:repeat(6,1fr);gap:10px;padding:15px 8px;text-align:left}
+    #tn-repeat .rp-name{grid-column:span 2}#tn-repeat .rp-columns{grid-column:span 3}
+    #tn-repeat .rp-go{grid-column:6;grid-row:1;text-align:right}
+    #tn-repeat .rp-cell small,#tn-repeat .rp-unit{display:block;font-size:11px}
+  }
+  @container (max-width:510px){
+    #tn-repeat button.rp-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+    #tn-repeat .rp-go{grid-column:3}
+    #tn-repeat .rp-columns{grid-column:1/-1}
+  }
+  @media print{
+    #tn-repeat .rp-filter,#tn-repeat .rp-go{display:none}
+    #tn-repeat .rp-row{break-inside:avoid}
+    #tn-repeat .rp-top small{font-size:11px}
+    #tn-repeat .rp-link{color:inherit}
+  }
   #tn-roster{display:grid;gap:16px;margin:0 0 16px;min-width:0}
   #tn-roster .card{margin:0;min-width:0}
   #tn-roster .tn-weekday{text-align:center;color:var(--ui1-muted);font-weight:600}
@@ -258,13 +301,14 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const repeatButton = node('button','',repeatPage);
   repeatButton.type = 'button';
   repeatButton.dataset.page = repeatPage;
-  repeatButton.addEventListener('click',()=>show(repeatPage));
+  repeatButton.addEventListener('click',()=>{repeatMonth='all';show(repeatPage);});
   menu.append(repeatButton);
-  let repeatMonth = snapshot?.supportFollowup?.months.at(-1)?.month;
+  let repeatMonth = 'all';
 
   function showRepeatPage() {
     const changed = currentPage !== repeatPage;
     if (changed) {
+      repeatMonth='all';
       if (typeof unlocked42 !== 'undefined') unlocked42=null;
       if (typeof request42 !== 'undefined') request42++;
     }
@@ -276,7 +320,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     host.replaceChildren(root);
     if (changed) window.scrollTo(0,0);
     const data=snapshot?.supportFollowup;
-    if (!data) {
+    if (!data?.months?.length) {
       const unavailable=node('div','card','No se pudo cargar el resumen cifrado de DAKSO. Recarga la página para volver a intentarlo.');
       unavailable.setAttribute('role','status');
       root.append(unavailable);
@@ -296,18 +340,39 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const fmt=n=>n.toLocaleString('es-VE');
     const percent=(n,total)=>total?(100*n/total).toLocaleString('es-VE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'N/D';
     const card=heading=>{const el=node('section','card');el.append(node('h3','',heading));return el;};
-    const m=data.months.find(x=>x.month===repeatMonth)||data.months.at(-1);
-    const [n,done,open,raised,contacts,visits,visitMissing,field,admin,sales,escMissing]=m.counts;
-    const top=node('div','rp-top');
+    const m=data.months.find(x=>x.month===repeatMonth);
+    const counts=m ? m.counts : data.months.reduce((totals,item)=>
+      totals.map((v,i)=>v+item.counts[i]),data.months[0].counts.map(()=>0));
+    const [n,done,open,raised,contacts,visits,visitMissing,field,admin,sales,escMissing]=counts;
+    function chooseMonth(key) {
+      repeatMonth=key;
+      show(repeatPage);
+      window.scrollTo(0,0);
+      document.getElementById('rp-month')?.focus({preventScroll:true});
+    }
+    const top=node('div','rp-top'),filters=node('div','rp-filter');
     const label=node('label','','Mes de contacto');
     const pick=node('select');
     pick.id='rp-month';
+    pick.add(new Option('Todos los meses','all'));
     for (const option of data.months.slice().reverse()) pick.add(new Option(monthLabel(option),option.month));
-    pick.value=m.month;
+    pick.value=m?.month??'all';
     pick.addEventListener('change',()=>{repeatMonth=pick.value;show(repeatPage);});
     label.append(pick);
-    const through=data.date.split('-').reverse().join('/');
-    top.append(label,node('small','','Días '+range(m)+' · Última fecha del Excel · '+through));
+    filters.append(label);
+    if (m) {
+      const back=node('button','rp-back','← Volver al resumen');
+      back.type='button';
+      back.addEventListener('click',()=>chooseMonth('all'));
+      filters.append(back);
+    }
+    const stamp=iso=>iso.split('-').reverse().join('/');
+    const first=data.months[0];
+    const since=stamp(first.month+'-'+String(first.days[0][0]).padStart(2,'0'));
+    const through=stamp(data.date);
+    const scope=m ? monthLabel(m)+' · Días '+range(m)+' · Última fecha del Excel · '+through :
+      'Resumen general · '+since+' – '+through;
+    top.append(filters,node('small','',scope));
     root.append(top);
     if (data.date < snapshot.date) root.append(node('p','ui1-age','El archivo de seguimiento tiene una fecha anterior al cierre operativo.'));
     const stats=node('div','rp-stats');
@@ -322,9 +387,52 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     stat('Escalados',fmt(raised),fmt(escMissing)+' sin dato de escalamiento');
     root.append(stats);
 
+    if (!m) {
+      const summary=card('Casos por mes');
+      summary.classList.add('rp-months');
+      summary.append(node('p','','Selecciona un mes para ver el detalle. Los meses parciales incluyen solo los días con cobertura en el Excel.'));
+      const labels=['Contactos','Finalizados','Abiertos','Sin estado','Escalados','% de cierre'];
+      const head=node('div','rp-row rp-head');
+      head.setAttribute('aria-hidden','true');
+      for (const name of ['Mes de contacto','Casos',...labels,'']) head.append(node('span','',name));
+      summary.append(head);
+      const peak=Math.max(1,...data.months.map(x=>x.counts[0]));
+      for (const item of data.months) {
+        const [total,closed,pending,escalated,touches]=item.counts;
+        const [year,month]=item.month.split('-').map(Number);
+        const span=item.days.at(-1)[0]-item.days[0][0]+1;
+        const partial=item.days.length<new Date(Date.UTC(year,month,0)).getUTCDate();
+        const coverage=item.days.length===span ? 'Días '+range(item) : fmt(item.days.length)+' días con datos';
+        const row=node('button','rp-row');
+        row.type='button';
+        row.dataset.month=item.month;
+        const title=monthLabel(item);
+        const name=node('span','rp-name');
+        const tag=coverage+(partial?' · Parcial':'');
+        name.append(node('b','',title),node('small',partial?'ui1-age':'',tag));
+        const volume=node('span','rp-columns'),track=node('span','rp-track'),fill=node('span','rp-fill');
+        fill.style.width=(100*total/peak)+'%';
+        track.append(fill);
+        volume.append(track,node('b','',fmt(total)),node('small','rp-unit',total===1?'caso':'casos'));
+        row.append(name,volume);
+        const values=[fmt(touches),fmt(closed),fmt(pending),fmt(total-closed-pending),fmt(escalated),percent(closed,total)];
+        values.forEach((value,i)=>{
+          const cell=node('span','rp-cell');
+          cell.append(node('small','',labels[i]),node('span','',value));
+          row.append(cell);
+        });
+        row.append(node('span','rp-go','Ver detalle ›'));
+        row.setAttribute('aria-label','Ver detalle de '+title+'. '+tag+'. '+fmt(total)+' casos. '+
+          labels.map((text,i)=>text+' '+values[i]).join('. '));
+        row.addEventListener('click',()=>chooseMonth(item.month));
+        summary.append(row);
+      }
+      root.append(summary);
+      return;
+    }
+
     const checked=snapshot.supportReview;
     if (checked && checked.through.slice(0,7)===m.month) {
-      const stamp=iso=>iso.split('-').reverse().join('/');
       const checkCard=card('Contraste con DAKSO · del 1 al '+stamp(checked.through));
       const textLine=s=>checkCard.append(node('p','',s));
       textLine('El Excel registra '+fmt(checked.reported)+' contactos en '+fmt(checked.rows)+' casos. DAKSO registra '+fmt(checked.unique)+' conversaciones distintas con participación del cliente, por teléfono y fecha de inicio en Venezuela.');
@@ -375,7 +483,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (ranked.length>6) topics.append(more);
     if (!ranked.length) topics.append(node('p','','Sin casos para este mes.'));
     bar(actions,'Con visita registrada',visits,n);
-    actions.append(node('p','',fmt(visitMissing)+' casos sin dato de visita.'));
+    actions.append(node('p','',fmt(visitMissing)+(visitMissing===1?' caso':' casos')+' sin dato de visita.'));
     for (const [name,total] of [['Campo',field],['Administración',admin],['Ventas',sales],['Sin destino especificado',raised-field-admin-sales]]) {
       if(total) bar(actions,name,total,n);
     }
@@ -387,10 +495,17 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const box=card(heading),wrap=node('div','tablewrap'),el=node('table');
       const headerRow=el.createTHead().insertRow(),tbody=el.createTBody();
       for (const name of head) headerRow.append(node('th','',name));
-      for(const [label,values,selected] of rows) {
+      for(const [label,values,selected,key] of rows) {
         const tr=tbody.insertRow();
         if(selected) tr.className='rp-picked';
-        tr.append(node('th','',label));
+        const heading=node('th');
+        if (key && !selected) {
+          const link=node('button','rp-link',label);
+          link.type='button';
+          link.addEventListener('click',()=>chooseMonth(key));
+          heading.append(link);
+        } else heading.textContent=label;
+        tr.append(heading);
         for(const value of values) tr.append(node('td','',value));
       }
       wrap.append(el);
@@ -402,7 +517,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (m.sites.length) table('Resultados por sede',['Sede',...columns],
       m.sites.slice().sort((a,b)=>b[1]-a[1]).map(([id,...values])=>[sites[id],cells(values)]));
     table('Histórico de seguimiento',['Mes de contacto','Días',...columns],
-      data.months.slice().reverse().map(x=>[monthLabel(x),[range(x),...cells(x.counts)],x===m]));
+      data.months.slice().reverse().map(x=>[monthLabel(x),[range(x),...cells(x.counts)],x===m,x.month]));
     const quality=card('Calidad del seguimiento');
     const missingReason=m.reasons.find(([id])=>id===0)?.[1]??0;
     const gaps=[['Sin estado de cierre',n-done-open],['Sin tipificación',missingReason],
@@ -534,7 +649,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Genesys Cloud · '+new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(staff.date))+' · Hora de Venezuela · Una cuenta puede ser compartida.':
     'Inventario histórico de referencia.';
   const ownScope = {
-    [repeatPage]:'Selecciona el mes según la fecha del contacto original. Los estados reflejan el último seguimiento registrado.',
+    [repeatPage]:'Cada caso se agrupa por la fecha del contacto original y muestra el último estado registrado.',
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
     'Personal':personnelScope,
     'Personal de Soporte':personnelScope,
@@ -1220,7 +1335,10 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     scheduled=false;
     const page=currentPage === 'Personal de Soporte'?'Personal':currentPage;
     buttons.forEach(b=>{const active=(b.dataset.ui1Label||buttonLabel(b))===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-    visiblePeriod.textContent = ownScope[currentPage] ? 'Período propio de la sección' : (periodControl.options[periodControl.selectedIndex]?.textContent || '');
+    header.classList.toggle('rp-scope',currentPage===repeatPage);
+    const ownMonth=currentPage===repeatPage && host.querySelector('#rp-month');
+    visiblePeriod.textContent = ownMonth ? (ownMonth.value==='all'?'Resumen general':ownMonth.selectedOptions[0]?.textContent)
+      : ownScope[currentPage] ? 'Período propio de la sección' : (periodControl.options[periodControl.selectedIndex]?.textContent || '');
     subtitle.textContent=descriptions[currentPage]||'';
     periodControl.disabled=Boolean(ownScope[currentPage]);
     periodControl.title=ownScope[currentPage]||'Seleccionar período de los reportes';
