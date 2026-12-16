@@ -19,13 +19,15 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   #tn-repeat small,#tn-repeat p{color:var(--ui1-muted);font-size:12px;line-height:1.55;margin:0}
   #tn-repeat .rp-stats,#tn-repeat .rp-pair{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
   #tn-repeat .rp-pair{grid-template-columns:1fr 1fr}
+  #tn-repeat .rp-gap{display:grid;gap:4px;padding:12px;background:var(--ui1-soft);border-radius:8px}
+  #tn-repeat .rp-gap strong{font-size:20px}#tn-repeat .rp-stats+p{margin-top:12px}
   #tn-repeat .rp-stat{display:grid;gap:6px;align-content:start;padding:16px;border-top:3px solid var(--ui1-accent)}
   #tn-repeat .rp-stat strong{font-size:28px;line-height:1.25}#tn-repeat .rp-stat:nth-child(3){border-top-color:#da8527}
   #tn-repeat .rp-bar{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(50px,1fr) minmax(62px,max-content);gap:10px;align-items:center;margin:12px 0;font-size:12px}
   #tn-repeat .rp-track{height:9px;background:var(--ui1-soft);border-radius:4px;overflow:hidden}
   #tn-repeat .rp-fill{display:block;height:100%;background:var(--ui1-accent);border-radius:4px}
   #tn-repeat .rp-bar b{text-align:right}#tn-repeat details summary{cursor:pointer;font-weight:600}
-  #tn-repeat details p{margin-top:10px}#tn-repeat .rp-plot{overflow-x:auto;display:flex;gap:6px;align-items:end;padding:10px 0 4px}
+  #tn-repeat details p,#tn-repeat .card p+p{margin-top:10px}#tn-repeat .rp-plot{overflow-x:auto;display:flex;gap:6px;align-items:end;padding:10px 0 4px}
   #tn-repeat .rp-column{display:grid;flex:1;min-width:23px;justify-items:center;gap:5px;font-size:11px}
   #tn-repeat .rp-column i{width:80%;max-width:34px;background:var(--ui1-accent);border-radius:4px 4px 0 0}
   #tn-repeat .rp-column small{font-size:11px;border-top:1px solid var(--ui1-border);padding-top:4px;text-align:center;width:100%}
@@ -305,7 +307,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     pick.addEventListener('change',()=>{repeatMonth=pick.value;show(repeatPage);});
     label.append(pick);
     const through=data.date.split('-').reverse().join('/');
-    top.append(label,node('small','','Días '+range(m)+' · Última fecha de contacto en DAKSO · '+through));
+    top.append(label,node('small','','Días '+range(m)+' · Última fecha del Excel · '+through));
     root.append(top);
     if (data.date < snapshot.date) root.append(node('p','ui1-age','El archivo de seguimiento tiene una fecha anterior al cierre operativo.'));
     const stats=node('div','rp-stats');
@@ -320,6 +322,17 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     stat('Escalados',fmt(raised),fmt(escMissing)+' sin dato de escalamiento');
     root.append(stats);
 
+    const checked=snapshot.supportReview;
+    if (checked && checked.through.slice(0,7)===m.month) {
+      const stamp=iso=>iso.split('-').reverse().join('/');
+      const checkCard=card('Contraste con DAKSO · del 1 al '+stamp(checked.through));
+      const textLine=s=>checkCard.append(node('p','',s));
+      textLine('El Excel registra '+fmt(checked.reported)+' contactos en '+fmt(checked.rows)+' casos. DAKSO registra '+fmt(checked.unique)+' conversaciones distintas con participación del cliente, por teléfono y fecha de inicio en Venezuela.');
+      textLine('La cantidad coincide en '+fmt(checked.same)+' casos. De los '+fmt(checked.rows-checked.same)+' restantes, DAKSO registra menos contactos en '+fmt(checked.lower)+' y más en '+fmt(checked.higher)+'.');
+      textLine(fmt(checked.minThree)+' casos alcanzan tres conversaciones en el día y '+fmt(checked.rolling)+' alcanzan ese umbral en las 24 horas que terminan con el último contacto del día. Revisar el período y el motivo antes de cambiar un registro. Esta revisión conserva las cifras originales del Excel.');
+      textLine('Muestra del '+stamp(checked.sampleDate)+' · De '+fmt(checked.sample)+' chats recientes, '+fmt(checked.sample-checked.web)+' tenían teléfono comparable y '+fmt(checked.linked)+' coincidieron con el archivo. Se detectaron '+fmt(checked.repeat)+' números con dos contactos en 24 horas y '+fmt(checked.threshold)+' con tres o más. El chat web quedó sin identificar. La muestra se excluye del cierre anterior.');
+      root.append(checkCard);
+    }
     const dayCard=card('Casos por día de contacto');
     const plot=node('div','rp-plot');
     plot.setAttribute('role','list');
@@ -390,11 +403,24 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       m.sites.slice().sort((a,b)=>b[1]-a[1]).map(([id,...values])=>[sites[id],cells(values)]));
     table('Histórico de seguimiento',['Mes de contacto','Días',...columns],
       data.months.slice().reverse().map(x=>[monthLabel(x),[range(x),...cells(x.counts)],x===m]));
+    const quality=card('Calidad del seguimiento');
+    const missingReason=m.reasons.find(([id])=>id===0)?.[1]??0;
+    const gaps=[['Sin estado de cierre',n-done-open],['Sin tipificación',missingReason],
+      ['Sin dato de visita',visitMissing],['Sin dato de escalamiento',escMissing]];
+    const qualityList=node('div','rp-stats');
+    for (const [label,value] of gaps) {
+      const gap=node('div','rp-gap');
+      gap.append(node('small','',label),node('strong','',fmt(value)));
+      qualityList.append(gap);
+    }
+    quality.append(qualityList,node('p','','Un mismo caso puede tener varios campos pendientes. Cada cifra se cuenta por separado. Los casos abiertos tienen un «No» explícito en «Caso finalizado».'));
+    root.append(quality);
     const guide=node('details','card');
-    guide.append(node('summary','','Cómo se cuentan los casos'),
-      node('p','','Se incluyen los seguimientos con motivo de soporte técnico y al menos tres contactos registrados en DAKSO. Se excluyen chats de prueba y cantidades sin confirmar. Se toma la cifra inicial de la columna de contactos, sin sumar las notas entre paréntesis.'),
-      node('p','','Los registros repetidos entre hojas con la misma fecha y hora, contrato, teléfono y cantidad de contactos se cuentan una sola vez. Se usa el último estado consignado. Un cliente puede tener varios casos.'),
-      node('p','','La fecha corresponde al contacto original. El estado puede actualizarse después. Los casos sin estado se incluyen en el total y se muestran aparte. La cobertura corresponde al archivo de seguimiento de DAKSO.'));
+    guide.append(node('summary','','Cómo verificar y documentar una reincidencia'),
+      node('p','','El dashboard resume el Excel de seguimiento de DAKSO. Se incluyen los casos de soporte técnico con tres o más contactos consignados en el archivo. Se excluyen los chats de prueba y las cantidades sin confirmar. Se toma el número inicial de contactos, sin sumar las notas entre paréntesis.'),
+      node('p','','Para corroborar el registro, busca el teléfono y el contrato en Recent Conversations. Revisa el período y cuenta los ID de conversación distintos. Outbound indica respuestas enviadas dentro de cada conversación. Verifica que el motivo se repita antes de atribuir los contactos a una misma falla.'),
+      node('p','','En el registro privado anota el período revisado, los ID, la falla descrita, las pruebas realizadas y su resultado. Si se transfiere el caso, registra el área responsable, el ticket si existe y el próximo paso. Confirma la solución antes de documentar el cierre. Una respuesta sobre la fecha de visita puede resolver la consulta mientras la falla sigue abierta.'),
+      node('p','','La fecha corresponde al contacto original consignado en el Excel. Si se repiten fecha y hora, contrato, teléfono y cantidad de contactos entre hojas, se conserva el último estado informado. Un cliente puede tener varios casos. La tasa de cierre divide los finalizados entre todos los casos del mes, incluidos los que siguen sin estado.'));
     root.append(guide);
   }
 
@@ -484,7 +510,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     status.append(node('span', '', 'Hora Venezuela'));
   }
   const descriptions = {
-    [repeatPage]:'Seguimiento de casos con tres o más contactos de soporte técnico en DAKSO.',
+    [repeatPage]:'Casos de soporte técnico con tres o más contactos en el Excel de seguimiento de DAKSO.',
     'Dirección ejecutiva':'Resultados, servicio y automatización.',
     'Departamentos':'Compara la demanda y atención por área.',
     'Genesys Cloud':'Explora colas, canales y tiempos de atención.',

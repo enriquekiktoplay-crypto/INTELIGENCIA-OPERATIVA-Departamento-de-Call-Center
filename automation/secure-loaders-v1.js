@@ -237,11 +237,27 @@ function validateSupportFollowup(data) {
 }
 if (typeof module === 'object' && module.exports) module.exports.validateSupportFollowup = validateSupportFollowup;
 
+// Historical review is sealed separately so subsequent workbook refreshes retain its original scope.
+async function loadCaseReview(key, envelope) {
+  try {
+    const r=await decryptOperationalEnvelopeV1(envelope,key);
+    const fields=['rows','same','higher','lower','minThree','rolling','unique','reported','sample','linked','repeat','web','threshold'];
+    if (r.kind!=='support-review-v1' || Object.keys(r).length!==fields.length+3 ||
+        !/^20\d\d-\d\d-\d\d$/.test(r.through) || !/^20\d\d-\d\d-\d\d$/.test(r.sampleDate) ||
+        !fields.every(f=>Number.isSafeInteger(r[f]) && r[f]>=0) ||
+        r.same+r.higher+r.lower!==r.rows || r.minThree>r.rolling || r.rolling>r.rows || r.repeat+r.web+r.threshold>r.sample ||
+        r.linked>r.sample || r.same>r.minThree) return;
+    daily65.supportReview=r;
+  } catch { /* A separate historical review must not prevent monthly updates. */ }
+}
+
 async function loadSupportFollowup(key,envelope) {
   if (!daily65 || !envelope) return;
   try {
     const data = await decryptOperationalEnvelopeV1(envelope,key);
     daily65.supportFollowup = validateSupportFollowup(data);
+    delete daily65.supportReview;
+    await loadCaseReview(key,{"version":1,"publicKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEshs/98pVeduJLzN1whUPPT/2N84N57kTzqehClUv9gvrL+JrKWrxUEgFGOmKTUGuz8ExHwybozzwl15KgudadQ==","ephemeral":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESoHQvh+hLrwIdTl/T3St0MjVYdwRKRSVdBy4Wioi8WSze0WpkSzjzC3v7fP9lLUaVstuzyJ5FJlLRr4SweiZNQ==","salt":"U4rOsRO53q2J3Y95VPoUMw==","iv":"3sOvZfTIXC0oLCEs","ciphertext":"aFGO0807U2Oo0cVMygyb81Rp/4Kv0srUhuKjrmXBqup+kRp3QcU4FL96BfdIDvwSMl5wzuzrtOuccyu7z3RkWySmpaX1dFfbVqCe7fCLKr/sgjEyVbv/0BaGwzHG5w5gnd2bAgf1zTPmWxxmQDGgIfXN0ZhIFRsjQuoQ6jfmZx7bVk8WNXcSTB1SA99OwtZKV2eZJtBg+TREDREGWAlLTgjExmFBXNOdk64fq8taUkS+6+zOUDPdWiQLJOQuI8osH+jDpe6YSNrCRS4eHmeX/ndqO+N50TZDbtD1U30u2/RPp3vT2hFqNOfgPoRVNH402zpfDaP7hg=="});
   } catch { /* Keep the incident feed available when the support seal fails. */ }
 }
 
