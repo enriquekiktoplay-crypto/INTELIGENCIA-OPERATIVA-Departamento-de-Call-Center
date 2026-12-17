@@ -103,7 +103,8 @@ function adaptGenesys(input,j,evidence){
  })};
 }
 function normalize(date,raw,whatsappDaily,evidence={}){
- if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(date))throw Error("Unsupported month; never overwrite December with another month");
+ const targetMonth=evidence.targetMonth??"2026-12";
+ if(typeof date!=="string"||typeof targetMonth!=="string"||!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(date)||date.slice(0,7)!==targetMonth||new Date(date+"T00:00:00Z").toJSON()?.slice(0,10)!==date)throw Error("Unsupported month; never overwrite December with another month without explicit target");
  if(!Array.isArray(raw)||raw.length!==9)throw Error("Required reports: three queue channels, voice inbound/outbound, message and email agent reports, presence, Dakso");
  const specs=[["voice"],["message"],["email"],["voice","inbound"],["voice","outbound"],["message","inbound"],["email","inbound"],[]];
  raw.slice(0,8).forEach((r,j)=>validateInterval(parse(r),date,...specs[j]));
@@ -141,7 +142,7 @@ function normalize(date,raw,whatsappDaily,evidence={}){
  thor.source=daksoSource;
  thor.period={...daksoSource.period};
  thor.coverage={volumeStatus:daksoSource.sections.volume.status,outcomesStatus:daksoSource.sections.outcomes.status,reason:[...new Set(Object.values(daksoSource.sections).map(s=>s.reason).filter(r=>typeof r==="string"&&r.trim()))].join(" "),qualityStatus:daksoSource.sections.quality?.status??null};
- if(v.byDay.length!==day||v.byDay.some((r,i)=>r.date!=="2026-12-"+String(i+1).padStart(2,"0")||!Number.isFinite(r.count))||thor.days.reduce((a,b)=>a+b,0)!==thor.total)throw Error("Dakso month/day reconciliation failed");
+ if(v.byDay.length!==day||v.byDay.some((r,i)=>r.date!==date.slice(0,8)+String(i+1).padStart(2,"0")||!Number.isFinite(r.count))||thor.days.reduce((a,b)=>a+b,0)!==thor.total)throw Error("Dakso month/day reconciliation failed");
  if(!Array.isArray(whatsappDaily)||whatsappDaily.length!==day||whatsappDaily.some(x=>!Number.isFinite(x)||x<0))throw Error("Missing or invalid WhatsApp daily observations");
  const whatsappTotal=v.byChannel.find(x=>x.channel==="whatsapp_genesys")?.count;
  if(!Number.isFinite(whatsappTotal)||whatsappTotal<0)throw Error("Missing WhatsApp month-to-date channel total");

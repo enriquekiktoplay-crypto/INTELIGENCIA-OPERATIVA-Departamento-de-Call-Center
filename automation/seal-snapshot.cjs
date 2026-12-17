@@ -7,7 +7,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const [input,output,index='index.html']=process.argv.slice(2);
+const [input,output,index='index.html',flag,targetMonth]=process.argv.slice(2);
+if((flag!==undefined||targetMonth!==undefined)&&(flag!=='--target-month'||typeof targetMonth!=='string'||process.argv.length!==7))throw Error('Use --target-month YYYY-MM after index.html');
 if(!input||!output)throw new Error('Provide separate input and output paths');
 const canonical=p=>fs.existsSync(p)?fs.realpathSync(p):path.join(fs.realpathSync(path.dirname(path.resolve(p))),path.basename(p));
 if(canonical(input)===canonical(output)||canonical(index)===canonical(output))throw new Error('Input, output and dashboard paths must be separate');
@@ -15,12 +16,18 @@ const html=fs.readFileSync(index,'utf8');
 const config=JSON.parse(html.match(/const dailyConfig65=(\{[^;]+\});/)?.[1]||'null');
 if(!config?.publicKey)throw new Error('Dashboard public key not found');
 const snapshot=JSON.parse(fs.readFileSync(input,'utf8'));
+if(targetMonth!==undefined){
+ const kind=snapshot.kind==='daily-presence'?'presence':snapshot.kind==='tipifications'?'tipifications':!snapshot.kind&&Array.isArray(snapshot.q)?'operational':null;
+ require('./period-contract.cjs').assertOutput(snapshot.date??snapshot.cutoff,targetMonth,kind,output);
+}
 if(snapshot.equivalentCuts){
   require('./equivalent-cuts.cjs').validate(snapshot.equivalentCuts);
   if(snapshot.date!==snapshot.equivalentCuts.cutoff)throw Error('Corte comparativo incompatible');
 }
 if(snapshot.kind==='support-followup-v1'){
   require('./secure-loaders-v1.js').validateSupportFollowup(snapshot);
+}else if(snapshot.kind==='thor-duration-history'){
+  require('./secure-loaders-v1.js').validateThorDurationHistoryV3(snapshot);
 }else if(snapshot.kind==='incident-followup'){
   const validDate=value=>typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value+'T00:00:00Z').toJSON()?.slice(0,10)===value;
   const fields=['date','type','status','title','source','update','next'];
@@ -34,10 +41,10 @@ if(snapshot.kind==='support-followup-v1'){
 }else if(snapshot.kind==='equivalent-cuts'){
   require('./equivalent-cuts.cjs').validate(snapshot);
 }else if(snapshot.kind==='daily-presence'){
-  require('./daily-presence.cjs').validate(snapshot);
+  require('./daily-presence.cjs').validate(snapshot,targetMonth??'2026-12');
 }else if(snapshot.kind==='tipifications'){
-  require('./tipifications-data-v1.js').validateTipificationsV1(snapshot);
-}else if(!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date)||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
+  require('./tipifications-data-v1.js').validateTipificationsV1(snapshot,undefined,targetMonth);
+}else if((targetMonth===undefined&&!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(snapshot.date))||!Array.isArray(snapshot.q)||!Array.isArray(snapshot.agents)||!snapshot.thor)throw new Error('Invalid snapshot');
 const recipient=crypto.createPublicKey({key:Buffer.from(config.publicKey,'base64'),type:'spki',format:'der'});
 if(recipient.asymmetricKeyType!=='ec'||recipient.asymmetricKeyDetails?.namedCurve!=='prime256v1')throw new Error('Dashboard recipient must use ECDH P-256');
 const ephemeral=crypto.generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -47,7 +54,7 @@ const key=Buffer.from(crypto.hkdfSync('sha256',shared,salt,Buffer.from('thundern
 const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
 // These archives use the authenticated reader with gzip support.
 const json=Buffer.from(JSON.stringify(snapshot),'utf8');
-const payload=snapshot.kind==='executive-history' || snapshot.kind==='tipifications' && snapshot.date.startsWith('2026-12-')
+const payload=snapshot.kind==='executive-history' || snapshot.kind==='tipifications' && (targetMonth!==undefined||snapshot.date.startsWith('2026-12-'))
   ? require('node:zlib').gzipSync(json,{level:9}) : json;
 const ciphertext=Buffer.concat([cipher.update(payload),cipher.final(),cipher.getAuthTag()]);
 const envelope={version:1,publicKey:config.publicKey,ephemeral:ephemeral.publicKey.export({type:'spki',format:'der'}).toString('base64'),salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};

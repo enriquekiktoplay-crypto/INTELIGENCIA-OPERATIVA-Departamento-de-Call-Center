@@ -126,7 +126,7 @@ test('native sealer decrypts through browser loaders with a synthetically wrappe
   assert.equal(env.history()['2026-11'].genesys.daily.length, 30);
   assert.equal(env.history()['2026-11'].thor.daily.length, 30);
   assert.equal(env.warnings.length, 0);
-  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json']);
+  assert.deepEqual(env.requests.map(r => r.name), ['daily-2026-12.enc.json', 'tipificaciones-2026-12.enc.json', 'tipificaciones-2026-11.enc.json', 'tipificaciones-historicas.enc.json', 'equivalent-cuts.enc.json', 'comparativa-ejecutiva-historica.enc.json', 'seguimiento-incidentes.enc.json', 'thor-duration-history.enc.json']);
   assert.ok(env.requests.every(r => r.options.cache === 'no-store'));
 });
 
@@ -543,4 +543,22 @@ test('the support deep link selects only the intended page after login and keeps
     vm.runInContext(html.slice(8,-9),ctx);
     assert.equal(ctx.page,page);
   }
+});
+
+test('authenticated duration history loads independently, rejects tampering and absent months',async t=>{
+ const env=await environment(t), daily=dailyFixture();
+ const data={kind:'thor-duration-history',schemaVersion:1,source:'DAKSO',channel:'whatsapp_genesys',timezone:'America/Caracas',queriedOn:'2026-12-03',scope:'Synthetic fixture',months:[{month:'2026-10',conversations:10,meanSeconds:100,medianSeconds:80,p95Seconds:150,coverage:'Synthetic'}]};
+ const envelope=env.seal(data);
+ env.routes.set('daily-2026-12.enc.json',env.seal(daily));
+ env.routes.set('thor-duration-history.enc.json',envelope);
+ await env.context.loadDaily65(env.key);
+ await env.context.loadTipificationsV1(env.key);
+ assert.deepEqual(clone(env.daily().thorDurationHistory),data);
+ assert.throws(()=>env.context.validateThorDurationHistoryV3({...data,months:[data.months[0],data.months[0]]}));
+ assert.throws(()=>env.context.validateThorDurationHistoryV3({...data,months:[{...data.months[0],p95Seconds:1}]}));
+ env.routes.set('thor-duration-history.enc.json',{...envelope,ciphertext:corrupt(envelope.ciphertext)});
+ await env.context.loadDaily65(env.key);
+ await env.context.loadTipificationsV1(env.key);
+ assert.equal(env.daily().thorDurationHistory,undefined);
+ assert.ok(env.warnings.length>0);
 });

@@ -129,9 +129,9 @@
     for (const field of Object.keys(expected)) check(actual[field] === expected[field], 'conciliación declarada incorrecta');
     check(actual.reconciled || source.mtd.coverage.notes.length > 0, 'serie no conciliada sin aviso');
   }
-  function validateTipificationsV1(snapshot, expectedDate) {
+  function validateTipificationsV1(snapshot, expectedDate, targetMonth) {
     const s = object(snapshot, 'snapshot requerido'); date(s.date); timestamp(s.queriedAt);
-    check(/^2026-(11|12)-/.test(s.date), 'mes de tipificaciones no compatible: noviembre o diciembre 2026');
+    check(targetMonth===undefined ? /^2026-(11|12)-/.test(s.date) : typeof targetMonth==='string' && targetMonth===s.date.slice(0,7), 'mes de tipificaciones no compatible: noviembre o diciembre 2026 sin destino explícito');
     check(s.kind === 'tipifications' && s.schemaVersion === 1 && s.timezone === TZ, 'esquema no compatible');
     check(expectedDate === undefined || s.date === expectedDate, 'corte distinto del operativo');
     const p = monthPeriod(s.date); checkPeriod(s.period, p);
@@ -238,9 +238,9 @@
     checkThorReport(out, expected);
     return out;
   }
-  function normalizeTipificationsV1(cutoff, genesysBundle, thorBundle, queriedAt) {
+  function normalizeTipificationsV1(cutoff, genesysBundle, thorBundle, queriedAt, targetMonth) {
     date(cutoff); timestamp(queriedAt);
-    check(/^2026-(11|12)-/.test(cutoff), 'mes de tipificaciones no compatible: noviembre o diciembre 2026');
+    check(targetMonth===undefined ? /^2026-(11|12)-/.test(cutoff) : typeof targetMonth==='string' && targetMonth===cutoff.slice(0,7), 'mes de tipificaciones no compatible: noviembre o diciembre 2026 sin destino explícito');
     const p = monthPeriod(cutoff), g = object(genesysBundle, 'bundle Genesys requerido'), t = object(thorBundle, 'bundle Thor requerido');
     check(g.schemaVersion === 1 && g.source === 'Genesys Cloud' && g.cutoff === cutoff, 'bundle Genesys incompatible');
     check(g.catalogue?.fuente === 'Genesys Cloud', 'fuente del catálogo incorrecta');
@@ -280,7 +280,7 @@
       source.mtd.coverage.status = 'partial';
       source.mtd.coverage.notes.push('La suma diaria observada difiere del acumulado mensual. Se conservan ambas consultas sin ajustar ni imputar valores.');
     }
-    return validateTipificationsV1({kind: 'tipifications', schemaVersion: 1, date: cutoff, timezone: TZ, queriedAt, period: p, genesys, thor}, cutoff);
+    return validateTipificationsV1({kind: 'tipifications', schemaVersion: 1, date: cutoff, timezone: TZ, queriedAt, period: p, genesys, thor}, cutoff, targetMonth);
   }
   root.normalizeTipificationsV1 = normalizeTipificationsV1;
   root.validateTipificationsV1 = validateTipificationsV1;

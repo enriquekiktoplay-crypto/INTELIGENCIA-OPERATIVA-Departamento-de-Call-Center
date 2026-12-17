@@ -8,10 +8,10 @@ const names = {
   INTERACTING: 'Interactuando', NOT_RESPONDING: 'No responde',
   OFF_QUEUE: 'Fuera de cola', COMMUNICATING: 'Comunicando'
 };
-function validate(payload) {
+function validate(payload,expectedMonth='2026-12') {
   assert.equal(payload.kind, 'daily-presence');
-  assert.equal(payload.month, '2026-12');
-  assert.match(payload.cutoff, /^2026-12-(0[1-9]|[12][0-9]|3[01])$/);
+  const ctx=require('./period-contract.cjs').monthContext(payload.cutoff,expectedMonth);
+  assert.equal(payload.month,ctx.month);
   assert.equal(payload.days.length, Number(payload.cutoff.slice(8)));
   let expected;
   for (const [i, day] of payload.days.entries()) {
@@ -28,7 +28,7 @@ function validate(payload) {
     }
   }
 }
-function build({cutoff, roster, reports}) {
+function build({cutoff, roster, reports,targetMonth='2026-12'}) {
   const ids = new Set(roster.datos.map(row => row.agente_id));
   assert.equal(ids.size, roster.datos.length);
   const days = reports.map(({date, batches}) => {
@@ -56,7 +56,7 @@ function build({cutoff, roster, reports}) {
     return {date, rows};
   });
   const payload = {kind: 'daily-presence', month: cutoff.slice(0, 7), cutoff, days};
-  validate(payload);
+  validate(payload,targetMonth);
   return payload;
 }
 module.exports = {build, validate};
