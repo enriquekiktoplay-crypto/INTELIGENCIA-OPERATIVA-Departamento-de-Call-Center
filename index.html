@@ -405,7 +405,7 @@ function validateVoicePlanningV1(p){
 }
 if(typeof module==='object'&&module.exports)module.exports.validateVoicePlanningV1=validateVoicePlanningV1;
 async function loadVoicePlanningV1(key){
- if(!daily65)return;
+ if(!daily65||dailyConfig65.publicKey!==VOICE_PLANNING_ENVELOPE_V1.publicKey)return;
  try{daily65.voicePlanningV1=validateVoicePlanningV1(await decryptOperationalEnvelopeV1(VOICE_PLANNING_ENVELOPE_V1,key));}
  catch(e){console.warn('Diagnóstico histórico de voz no disponible.',e.name);}
 }

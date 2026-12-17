@@ -577,8 +577,8 @@ function renderVoicePlanningV1(parent,snapshot){
  if(items.length){
   const options=items.map((r,i)=>[String(i),fmt.stamp(p.fromDate.slice(0,8)+String(r[0]).padStart(2,'0'))+' · '+clock(r[1])+'–'+clock(r[1]+30)+' · '+r[2]+' ofrecidas']);
   const maxIndex=items.reduce((m,r,i)=>r[2]>items[m][2]?i:m,0);
-  select=biFieldV4(form,'Franja observada (opcional)','bi-voice-sample',[['','Entrada manual'],...options],String(maxIndex));
-  if(voicePlanMemoryV1.offered===null)voicePlanMemoryV1.offered=items[maxIndex][2];
+  if(voicePlanMemoryV1.offered===null){voicePlanMemoryV1.offered=items[maxIndex][2];voicePlanMemoryV1.interval=30;}
+  select=biFieldV4(form,'Franja observada (opcional)','bi-voice-sample',[['','Entrada manual'],...options],'');
  }
  const fields=[['offered','Llamadas ofrecidas en intervalo'],['aht','TMO entrante (segundos)'],['asaGoal','Meta ASA (s)'],['threshold','Umbral SLA (s)'],['slaGoal','Meta SLA (%)'],['occupancy','Ocupación máxima (%)'],['shrinkage','Merma planificada (%)'],['effective','Agentes efectivos disponibles (opcional)']];
  const inputs={interval:biFieldV4(form,'Intervalo (min)','bi-voice-interval',[[15,'15'],[30,'30'],[60,'60']],String(voicePlanMemoryV1.interval))};
@@ -598,7 +598,7 @@ function renderVoicePlanningV1(parent,snapshot){
   biKpiV4(result,'Déficit efectivo',Number.isSafeInteger(effective)&&effective>=0?fmt.num(Math.max(0,r.net-effective)):'Pendiente','Introduce agentes disponibles de la misma franja');
  };
  if(select)select.addEventListener('change',()=>{if(select.value==='')return;const r=items[Number(select.value)];if(!r)return;inputs.interval.value='30';inputs.offered.value=r[2];draw();});
- Object.values(inputs).forEach(c=>{c.addEventListener('input',draw);c.addEventListener('change',draw);});
+ Object.entries(inputs).forEach(([k,c])=>{const handle=()=>{if(select&&['offered','interval'].includes(k))select.value='';draw();};c.addEventListener('input',handle);c.addEventListener('change',handle);});
  const actions=n('div','bi-links');actions.append(biBtnV4('Usar TMO ilustrativo de 220 s',()=>{inputs.aht.value=220;draw();}));model.append(form,actions,notice,result);panel.append(model);draw();
  const live=n('div','card'),lf=n('div','bi-filterbar'),status=n('p','bi-callout');status.setAttribute('aria-live','polite');
  live.append(n('h4','','Semáforo de intervención del supervisor'),n('p','','Lectura manual de Genesys en tiempo real: ASA de los últimos 15 minutos y mayor espera activa. Esta tarjeta no consulta en vivo ni envía alertas automáticas. El peor valor determina la intervención propuesta.'));

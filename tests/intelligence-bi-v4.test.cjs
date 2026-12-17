@@ -142,7 +142,14 @@ test('voice capacity UI calculates from editable inputs without assuming actual 
   renderVoicePlanningV1(host,{date:'2026-12-16',q:[]});
   const offered=host.querySelector('#bi-voice-offered'),aht=host.querySelector('#bi-voice-aht');
   offered.value='10';offered.fire('input');aht.value='180';aht.fire('input');
-  const p=host.querySelector('#tn-voice-planning-v1');assert.ok(p.textContent.includes('Agentes efectivos mínimos3'));assert.ok(p.textContent.includes('Déficit efectivoPendiente'));
+  const p=host.querySelector('#tn-voice-planning-v1');assert.ok(p.textContent.includes('Agentes efectivos mínimos 3'));assert.ok(p.textContent.includes('Déficit efectivo Pendiente'));
   const recent=host.querySelector('#bi-voice-recentASA'),oldest=host.querySelector('#bi-voice-oldest');recent.value='15';recent.fire('input');oldest.value='60';oldest.fire('input');assert.ok(p.textContent.includes('Rojo'));
  }finally{global.document=old;}
+});
+
+test('voice diagnostic encrypted payload matches the locally verified seal bytes',()=>{
+ const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../automation/secure-loaders-v1.js'),'utf8'),match=src.match(/const VOICE_PLANNING_ENVELOPE_V1=(\{[^;]+\});/);assert.ok(match);
+ assert.equal(crypto.createHash('sha256').update(match[1]).digest('hex'),'59ca2a31f903ed7c9e651831e07ef5894cf3dc8b87089d151d79bb9273e8bb9b');
+ const e=JSON.parse(match[1]);assert.equal(e.version,1);assert.equal(Buffer.from(e.ephemeral,'base64').length,91);assert.equal(Buffer.from(e.salt,'base64').length,16);assert.equal(Buffer.from(e.iv,'base64').length,12);assert.ok(Buffer.from(e.ciphertext,'base64').length>16);
 });
