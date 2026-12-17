@@ -124,7 +124,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key),loadThorDurationHistoryV3(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -206,6 +206,42 @@ function validateExecutiveHistory(archive) {
 
 if (typeof module === 'object' && module.exports) module.exports.validateExecutiveHistory = validateExecutiveHistory;
 
+// The daily register and the DAKSO export cover overlapping dates. Keep both
+// intact. The separate comparison picks exactly one source per calendar day.
+function validateThorGenesysDays(data) {
+  const fail = () => { throw Error('Serie histórica de Genesys inválida'); };
+  const valid = date => typeof date === 'string' && /^2026-\d\d-\d\d$/.test(date) &&
+    new Date(date+'T00:00:00Z').toJSON()?.slice(0,10) === date;
+  // January's comparison may include the preceding December, with explicit
+  // nulls for dates where no register exists. Never infer zero activity.
+  const validStart = data?.start === '2025-12-01' || (valid(data?.start) && data.start.endsWith('-01'));
+  if (data?.kind !== 'thor-genesys-days' || data.schemaVersion !== 1 ||
+      data.timezone !== 'America/Caracas' || !validStart ||
+      !valid(data.daksoFrom) || data.start >= data.daksoFrom || !Array.isArray(data.days) ||
+      data.days.length !== (Date.parse(data.daksoFrom)-Date.parse(data.start))/86400000) fail();
+  const first = Date.parse(data.start);
+  for (let i=0; i<data.days.length; i++) {
+    const d=data.days[i];
+    if (d?.date !== new Date(first+i*86400000).toISOString().slice(0,10) ||
+        !(d.count===null || (Number.isSafeInteger(d.count) && d.count>=0))) fail();
+  }
+  return data;
+}
+
+function withThorGenesysDays(history, data) {
+  const {start,daksoFrom,days}=validateThorGenesysDays(data);
+  const counts=new Map(days.map(d=>[d.date,d.count]));
+  const result={...history};
+  for (const [key,period] of Object.entries(history)) {
+    if (key < start.slice(0,7) || key > daksoFrom.slice(0,7)) continue;
+    result[key]={...period,days:period.days.map(d=>counts.has(d.date)
+      ? {...d,thorGenesys:counts.get(d.date)} : d)};
+  }
+  return result;
+}
+
+if (typeof module === 'object' && module.exports) Object.assign(module.exports,{validateThorGenesysDays,withThorGenesysDays});
+
 async function loadExecutiveHistory(key) {
   if (!daily65) return;
   delete daily65.executiveHistory;
@@ -214,7 +250,16 @@ async function loadExecutiveHistory(key) {
     if (!res.ok) return;
     const archive=await decryptOperationalEnvelopeV1(await res.json(),key);
     daily65.executiveHistory=validateExecutiveHistory(archive);
-  } catch (error) {console.warn('Histórico ejecutivo no disponible.',error.name);}
+  } catch (error) {console.warn('Histórico ejecutivo no disponible.',error.name);return;}
+  try {
+    const res=await fetch(new URL('thor-genesys-days.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    if (!res.ok) throw Error('Histórico de Genesys no disponible');
+    const legacy=await decryptOperationalEnvelopeV1(await res.json(),key);
+    daily65.executiveHistory=withThorGenesysDays(daily65.executiveHistory,legacy);
+  } catch (error) {
+    for (const period of Object.values(daily65.executiveHistory)) period.genesysUnavailable=true;
+    console.warn('Serie de Genesys no disponible. Se conservan las series originales.',error.name);
+  }
 }
 
 // Independent monthly marginals only. Never accept arbitrary labels or case records.
@@ -260,12 +305,76 @@ function validateSupportFollowup(data) {
 }
 if (typeof module === 'object' && module.exports) module.exports.validateSupportFollowup = validateSupportFollowup;
 
+// The comparison keeps the dates of the original review when the workbook is refreshed.
+function validateCaseReview(review) {
+  const check=ok=>{if (!ok) throw Error('Contraste de reincidencias inválido');};
+  const exact=(record,fields)=>check(record && Object.keys(record).length===fields.length &&
+    fields.every(k=>Object.hasOwn(record,k)));
+  const uint=n=>Number.isSafeInteger(n) && n>=0 && n<=1000000000;
+  const date=d=>typeof d==='string' && /^20\d\d-\d\d-\d\d$/.test(d) &&
+    new Date(d+'T00:00:00Z').toJSON()?.slice(0,10)===d;
+  exact(review,['kind','months','sample']);
+  check(review.kind==='support-review-v2' && Array.isArray(review.months) && review.months.length>0);
+  let last='';
+  const counts=['rows','reported','unique','same','lower','higher','zero','minThree','rolling','same24','multi'];
+  for(const m of review.months){
+    exact(m,['from','through',...counts]);
+    check(date(m.from) && date(m.through) && m.from<=m.through &&
+      m.from.slice(0,7)===m.through.slice(0,7) && m.from.slice(0,7)>last && counts.every(k=>uint(m[k])));
+    check(m.rows>0 && m.reported>=3*m.rows && m.same+m.higher+m.lower===m.rows && m.zero<=m.lower &&
+      m.same+m.higher<=m.minThree && m.minThree<=m.rolling && m.rolling<=m.rows-m.zero &&
+      m.same24<=m.lower-m.zero && m.multi<=m.rows && m.unique>=3*m.minThree);
+    last=m.through.slice(0,7);
+  }
+  const s=review.sample;
+  if(s!==null){
+    const fields=['total','linked','repeat','web','threshold'];
+    exact(s,['through','date',...fields]);
+    check(date(s.date) && s.date>s.through && review.months.some(m=>m.through===s.through) &&
+      fields.every(k=>uint(s[k])) && s.repeat+s.web+s.threshold<=s.total && s.linked<=s.total);
+  }
+  return review;
+}
+async function loadCaseReview(key,envelope) {
+  try {
+    daily65.supportReview=validateCaseReview(await decryptOperationalEnvelopeV1(envelope,key));
+  } catch { /* Allow monthly workbook updates even if the review is unavailable. */ }
+}
+
 async function loadSupportFollowup(key,envelope) {
   if (!daily65 || !envelope) return;
   try {
     const data = await decryptOperationalEnvelopeV1(envelope,key);
     daily65.supportFollowup = validateSupportFollowup(data);
+    delete daily65.supportReview;
+    await loadCaseReview(key,{"version":1,"publicKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEshs/98pVeduJLzN1whUPPT/2N84N57kTzqehClUv9gvrL+JrKWrxUEgFGOmKTUGuz8ExHwybozzwl15KgudadQ==","ephemeral":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEd6fpyy0wriNNpEGcQ8MuNGtHmuHfKv12s7CCDGCaYQUqTIwXHYYqIQML42SQcR3l4s8qPSxoqUoazDBgaehSgw==","salt":"0GcyIEixOAG5BHlNZVIFRA==","iv":"drh0JbTubBYLYk5j","ciphertext":"7w95z+zxCvt87mlMZQESqgCBKw+alcJq0Mb+OaHiNUGXq8WzjwaNw/QMof4ENbnBoCwCxyLVPhi3q8Hl0GNVs7ANlaxhh/Ih8SAl0ovbVisCrxCRM+N3djrujA38DhWB1gyyFzU3Pb3grC2+3CWcosxRLCICudZ4brTJhmWXDy+WnBd/hOMtXUIyBvkfNwRpiFeGS6wh6dBcrvpa3QMHHHwQXYuiYkVKJZsL5bCf827hHSsE1qdB5fYVi0tSpjyes9qHziswJ+WD8j/6DQioWJwxXVpozy0oaeH56mFnCj5WM+dl2hsDCQw1qpzQ447ooQBy1I3Cwg+OekmD34P/o252LUyzv4yZ6PIHuI3RIvrAK7FwFqSfL9KrowQ3b5RW7Vv9+VjKB+48qim1xPwc5Lz2yJm/p02HhnGzyaXetQ4akmw61EBQd7J3qRRjEBIgmKSALjQ8wG4pQmgPkTZaOF+tnQACz7S5NPHV/YXIBj4Fo0OHADljXlhZ3r69qZI+Y5UUUdll/31/NtpBdmbQ/Y8awyvxEB+SDKikdu3CJeLxE0njG5xTL3EQksSnisoGsiZMNEw6Bb1bIvT8UHtkW0smEN1MsMW1zsswK7rULKrvyXIU1uoJ0W7wJb7Zvz4fofB/Q4j+FpCr117Es9XWl+TKU9/dn/rsAyBBhO/z3S7J4RUHJSZCGw7+zLrB5Hla18VgZ4ipTEJWpNHXQ+GnMeSwFuQ1mmSfWx8g0XvZZiTV0uZIhURjRRZ48NvNFHIemQtvNTw5wIJcRBeTUXFnh2Bn5prnb2dFR3sxV4H3mm38uPvJKRlmENbz0psDuIGFrutTsgSUJDW41NumuYyDptwNo8atwLiPzDr+yvc4nT277cIIHcJvuUliegU8+polAaTb6UvpRhdPPLP6+DtivYYlIi9ZXzhe4QxbaOHZFm3LH12DH2XtO1wgQaQwbBxrPzOgHFAyUQvky1UGOE8SrJFJmO64Njkn6JCpDDmdHB1/+0PxKQFth6Sqnwyd1N4OZ0ZmVaYweI9HC+1r8JEv2u6546ZZCnDSoQzq+H2IzDkI47qLydOumBInuZpPpZssJuUakU5u2oTKPM4lTZeYsxcQgnRImrTL9v+SmTwNwqDngB8XgYXLSm8MHz4eYKH860kfA2E="});
   } catch { /* Keep the incident feed available when the support seal fails. */ }
+}
+
+
+/* Independent authenticated aggregate; missing history is never zero. */
+function validateThorDurationHistoryV3(data){
+ const check=v=>{if(!v)throw Error('Histórico de duración THOR inválido');};
+ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&new Date(v+'T00:00:00Z').toJSON()?.slice(0,10)===v;
+ const metric=v=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);
+ check(data?.kind==='thor-duration-history'&&data.schemaVersion===1&&data.source==='DAKSO'&&data.channel==='whatsapp_genesys'&&data.timezone==='America/Caracas'&&date(data.queriedOn)&&typeof data.scope==='string'&&data.scope.length>0&&Array.isArray(data.months)&&data.months.length>0);
+ let previous='';
+ for(const row of data.months){
+  check(typeof row.month==='string'&&date(row.month+'-01')&&row.month>previous&&row.month<data.queriedOn.slice(0,7));
+  check(Number.isSafeInteger(row.conversations)&&row.conversations>0&&metric(row.meanSeconds)&&metric(row.medianSeconds)&&metric(row.p95Seconds)&&typeof row.coverage==='string'&&row.coverage.length>0);
+  if(row.medianSeconds!==null&&row.p95Seconds!==null)check(row.p95Seconds>=row.medianSeconds);
+  previous=row.month;
+ }
+ return data;
+}
+if(typeof module==='object'&&module.exports)module.exports.validateThorDurationHistoryV3=validateThorDurationHistoryV3;
+async function loadThorDurationHistoryV3(key){
+ if(!daily65)return;
+ try{
+  const res=await fetch(new URL('thor-duration-history.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!res.ok)return;
+  daily65.thorDurationHistory=validateThorDurationHistoryV3(await decryptOperationalEnvelopeV1(await res.json(),key));
+ }catch(e){console.warn('Histórico de duración THOR no disponible.',e.name);}
 }
 
 async function loadIncidentFollowup(key) {
@@ -735,7 +844,7 @@ function validateDailySnapshotV2(d) {
   return d;
 }
 async function loadRevisionV2(key) {
-  const paths=['revision-2026-12.enc.json','automation/dashboard-update-v2.js','automation/finance-update-v2.js','automation/quality-update-v2.js','automation/tipifications-ui-v1.js','automation/interface-update-v1.js'];
+  const paths=['revision-2026-12.enc.json','automation/dashboard-update-v2.js','automation/finance-update-v2.js','automation/quality-update-v2.js','automation/tipifications-ui-v1.js','automation/interface-update-v1.js','automation/intelligence-v3.js'];
   const responses=await Promise.all(paths.map(path=>fetch(new URL(path,location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)})));
   if(responses.some(r=>!r.ok)){const e=Error('No se pudo cargar la actualización verificada. Recarga la página e inténtalo de nuevo.');e.code='REVISION_LOAD';throw e;}
   const e=await responses[0].json();

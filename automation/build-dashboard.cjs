@@ -21,6 +21,7 @@ function verifySeal(e) {
 const {supportFollowup:previous, ...original} = incident;
 verifySeal(original);
 verifySeal(support);
+verifySeal(JSON.parse(fs.readFileSync(path.join(root,'thor-duration-history.enc.json'),'utf8')));
 if (JSON.stringify(previous)!==JSON.stringify(support)) {
   if (!process.argv.includes('--pack-followups')) throw Error('Run --pack-followups to sync the encrypted support summary');
   fs.writeFileSync(followupFile,JSON.stringify({...original,supportFollowup:support})+'\n');
@@ -44,4 +45,7 @@ const hashes = {};
 for(const name of ['index.html','daily-2026-12.enc.json','tipificaciones-2026-12.enc.json','presence-daily-2026-12.enc.json','seguimiento-incidentes.enc.json','comparativa-ejecutiva-historica.enc.json','thor-genesys-days.enc.json','automation/tipifications-ui-v1.js','automation/secure-loaders-v1.js','automation/interface-update-v1.js','reincidencias-soporte.enc.json']){
   hashes[name] = crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex');
 }
+for(const name of ['thor-duration-history.enc.json','automation/intelligence-v3.js','automation/period-contract.cjs'])hashes[name]=crypto.createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('hex');
 console.log('Dashboard SHA-256', JSON.stringify(hashes));
+const testFiles=fs.readdirSync(path.join(root,'tests')).filter(n=>/\.test\.(?:cjs|js)$/.test(n)).map(n=>path.join(root,'tests',n));
+require('node:child_process').execFileSync(process.execPath,['--test',...testFiles],{cwd:root,stdio:'inherit'});

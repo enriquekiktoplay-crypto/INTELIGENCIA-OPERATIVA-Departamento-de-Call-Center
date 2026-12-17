@@ -604,10 +604,13 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
 
   const buttons = Array.from(menu.querySelectorAll('button'));
   const groups = [
-    ['Visión general', ['Último corte', 'Dirección ejecutiva', 'Departamentos', 'Clientes y sedes']],
-    ['Operación y equipo', ['Genesys Cloud', 'Personal', 'Rendimiento de agentes', 'Estados usuarios', 'Guardias y horarios']],
-    ['Canales y automatización', ['Thor y Dakso', 'Tipificaciones', repeatPage, 'Odoo', 'WhatsApp']],
-    ['Gestión y control', ['Gestión financiera', 'Impacto evolutivos', 'Incidentes y proyectos', 'Gestión regulatoria', 'Control de información']]
+    ['Inteligencia ejecutiva', ['Último corte', 'Dirección ejecutiva']],
+    ['Gestión operativa', ['Genesys Cloud', 'Departamentos', 'Clientes y sedes']],
+    ['IA y automatización', ['Thor y Dakso', 'Tipificaciones', 'Odoo', 'WhatsApp']],
+    ['Experiencia del cliente', [repeatPage]],
+    ['Gestión del personal', ['Personal', 'Rendimiento de agentes', 'Estados usuarios', 'Guardias y horarios']],
+    ['Gestión financiera', ['Gestión financiera']],
+    ['Seguimiento y control', ['Impacto evolutivos', 'Incidentes y proyectos', 'Gestión regulatoria', 'Control de información']]
   ];
   const buttonLabel = b => (b.dataset.page || b.textContent).replace(/\s*🔒\s*/g, '').trim();
   const sections = groups.map(([label, entries]) => {
@@ -1412,6 +1415,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage)sectionLinks();
     }
+    if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
