@@ -115,3 +115,34 @@ test('Pulse schema checks daily/hourly reconciliation and does not infer an abse
  const p={kind:'dakso-whatsapp-pulse',schemaVersion:1,source:'DAKSO conversations_pulse',channel:'whatsapp_genesys',timezone:'America/Caracas',from:'2026-12-01',to:'2026-12-02',queriedOn:'2026-12-03',total:12,days:[5,7],hours,observedHourBuckets:2,expectedHourBuckets:48};
  assert.equal(validateWhatsappPulseV1(p),p);assert.throws(()=>validateWhatsappPulseV1({...p,total:13}));assert.throws(()=>validateWhatsappPulseV1({...p,observedHourBuckets:48}));
 });
+
+
+test('Erlang C uses stable recursion, paired ASA/SLA and occupancy and shrinkage',()=>{
+ const {erlangVoiceStatsV1,erlangVoicePlanV1}=require('../automation/intelligence-v3.js');
+ const r=erlangVoiceStatsV1(1,180,2,20);assert.ok(Math.abs(r.delayProbability-1/3)<1e-10);assert.ok(Math.abs(r.asa-60)<1e-10);
+ const p={offered:10,interval:30,aht:180,asaGoal:20,threshold:20,slaGoal:80,occupancy:85,shrinkage:25};
+ const x=erlangVoicePlanV1(p);assert.equal(x.net,3);assert.equal(x.scheduled,4);assert.ok(x.asa<=20&&x.sla>=.8);
+ assert.equal(erlangVoicePlanV1({...p,aht:null}),null);assert.equal(erlangVoicePlanV1({...p,offered:0}).net,0);assert.equal(erlangVoiceStatsV1(2,180,2,20),null);
+});
+test('voice intervention does not infer normality from incomplete readings',()=>{
+ const {voiceAlertV1,voiceRowV1}=require('../automation/intelligence-v3.js');
+ assert.equal(voiceAlertV1(15,18).level,'Verde');assert.equal(voiceAlertV1(15,null).level,'Verificación parcial');assert.equal(voiceAlertV1(10,60).level,'Rojo');assert.equal(voiceAlertV1(null,null).level,'No evaluado');
+ assert.equal(voiceRowV1([1,0,3,2,50,3,90,null,2,3,40]).asa,25);assert.equal(voiceRowV1([1,0,null,null,null,null,null,null,null,null,null]).tme,null);
+});
+test('voice audit validates nested partitions without requiring fabricated zero metrics',()=>{
+ const {validateVoicePlanningV1}=require('../automation/secure-loaders-v1.js');
+ const m=[4,2,40,4,80,1,2,3,35],row=[1,0,...m],empty=(min)=>[1,min,null,null,null,null,null,null,null,null,null];
+ const p={kind:'voice-planning',schemaVersion:1,source:'Genesys Cloud reporte_colas',queue:'VOZ_Soporte',timezone:'America/Caracas',fromDate:'2026-12-01',toDate:'2026-12-01',queriedOn:'2026-12-02',baseline:m,daily:[row],blocks:[row,...[240,480,720,960,1200].map(empty)],halfHours:[row,...[30,60,90,120,150,180,210].map(empty)]};
+ assert.equal(validateVoicePlanningV1(p),p);assert.throws(()=>validateVoicePlanningV1({...p,baseline:[5,...m.slice(1)]}));assert.throws(()=>validateVoicePlanningV1({...p,halfHours:p.halfHours.slice(1)}));
+});
+test('voice capacity UI calculates from editable inputs without assuming actual staffing',()=>{
+ const {document,host}=fixtureDom(),old=global.document;global.document=document;
+ try{
+  const {renderVoicePlanningV1}=require('../automation/intelligence-v3.js');
+  renderVoicePlanningV1(host,{date:'2026-12-16',q:[]});
+  const offered=host.querySelector('#bi-voice-offered'),aht=host.querySelector('#bi-voice-aht');
+  offered.value='10';offered.fire('input');aht.value='180';aht.fire('input');
+  const p=host.querySelector('#tn-voice-planning-v1');assert.ok(p.textContent.includes('Agentes efectivos mínimos3'));assert.ok(p.textContent.includes('Déficit efectivoPendiente'));
+  const recent=host.querySelector('#bi-voice-recentASA'),oldest=host.querySelector('#bi-voice-oldest');recent.value='15';recent.fire('input');oldest.value='60';oldest.fire('input');assert.ok(p.textContent.includes('Rojo'));
+ }finally{global.document=old;}
+});

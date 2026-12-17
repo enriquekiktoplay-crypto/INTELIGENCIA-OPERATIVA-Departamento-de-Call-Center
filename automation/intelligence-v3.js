@@ -433,7 +433,7 @@ function renderCapacityBIV4(host,snapshot,staff){
   }
   Object.values(inputs).forEach(c=>c.addEventListener('input',draw));
   const actions=n('div','bi-links');actions.append(biBtnV4('Restablecer escenario',()=>{Object.assign(biV4ScenarioMemory,{clients:null,staff:roster>0?roster:null,additional:null,demand:historyDemand,reserve:2,uplift:0});for(const [k,c] of Object.entries(inputs))c.value=biV4ScenarioMemory[k]??'';draw()}));
-  card.append(form,info,actions,message,results,explain);section.append(hero,card);host.prepend(section);draw();
+  card.append(form,info,actions,message,results,explain);section.append(hero,card);renderVoicePlanningV1(section,snapshot);host.prepend(section);draw();
 }
 function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
@@ -509,8 +509,106 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   if(!insights.alerts.length)alert.append(n('p','','No se detectaron advertencias con estas reglas.'));
   for(const a of insights.alerts){const line=n('div','bi-alertline');line.append(n('strong','',a.title),n('p','',a.detail));alert.append(line)}
   alert.append(biBtnV4('Abrir control de información',()=>navigate('Control de información')));section.append(alert);
-  renderWhatsappPulseBIV4(section,snapshot);renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
+  renderVoicePlanningV1(section,snapshot);renderWhatsappPulseBIV4(section,snapshot);renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
 }
+
+/* Erlang C: planning model for an isolated inbound voice queue, not a routing command. */
+function erlangVoiceStatsV1(load,aht,agents,threshold){
+ if(!Number.isFinite(load)||load<0||!Number.isFinite(aht)||aht<=0||!Number.isSafeInteger(agents)||agents<1||agents>500||agents<=load||!Number.isFinite(threshold)||threshold<0)return null;
+ let b=1;for(let k=1;k<=agents;k++)b=load*b/(k+load*b);
+ const rho=load/agents,c=b/(1-rho+rho*b),asa=c*aht/(agents-load);
+ return {occupancy:rho,delayProbability:c,asa,sla:1-c*Math.exp(-(agents-load)*threshold/aht)};
+}
+function erlangVoicePlanV1(p){
+ const {offered,interval,aht,asaGoal,threshold,slaGoal,occupancy,shrinkage}=p,valid=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
+ if(!Number.isSafeInteger(offered)||offered<0||offered>100000||![15,30,60].includes(interval)||!valid(aht,1,7200)||!valid(asaGoal,1,3600)||!valid(threshold,1,3600)||!valid(slaGoal,1,99.99)||!valid(occupancy,1,99)||!valid(shrinkage,0,80))return null;
+ const load=offered*aht/(interval*60);
+ if(!offered)return {load:0,net:0,scheduled:0,asa:null,sla:null,occupancy:0};
+ for(let net=Math.max(1,Math.floor(load)+1);net<=500;net++){
+  const s=erlangVoiceStatsV1(load,aht,net,threshold);
+  if(s&&s.asa<=asaGoal&&s.sla>=slaGoal/100&&s.occupancy<=occupancy/100)return {load,net,scheduled:Math.ceil(net/(1-shrinkage/100)),...s};
+ }
+ return null;
+}
+function voiceAlertV1(asa,oldest){
+ const known=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+ const vals=[asa,oldest].filter(known),partial=vals.length<2;
+ if(!vals.length)return {level:'No evaluado',action:'Introducir las lecturas reales de Genesys.',partial:true};
+ const max=Math.max(...vals);
+ if(max>45)return {level:'Rojo',action:'Activar contingencia de voz y verificar impacto en mensajería.',partial};
+ if(max>30)return {level:'Naranja',action:'Solicitar un refuerzo disponible y revisar llamadas pendientes.',partial};
+ if(max>20)return {level:'Amarillo',action:'Validar agentes elegibles, estados, pausas y ocupación.',partial};
+ return {level:partial?'Verificación parcial':'Verde',action:partial?'Confirmar la métrica que falta antes de declarar normalidad.':'Mantener cobertura y revisar cada intervalo.',partial};
+}
+function voiceRowV1(row){
+ const avg=(sum,n)=>Number.isFinite(sum)&&Number.isFinite(n)&&n>0?sum/n:null;
+ return {offered:row[2],answered:row[3],asa:avg(row[4],row[3]),tme:avg(row[6],row[5]),abandoned:row[7],sla:avg(row[8],row[9])===null?null:100*row[8]/row[9],max:row[10]};
+}
+const voicePlanMemoryV1={interval:30,offered:null,aht:null,asaGoal:20,threshold:20,slaGoal:80,occupancy:85,shrinkage:25,effective:null,recentASA:null,oldest:null};
+function renderVoicePlanningV1(parent,snapshot){
+ const n=biNodeV4,fmt=biFormatsV4(),panel=n('section','card');panel.id='tn-voice-planning-v1';
+ const sec=v=>Number.isFinite(v)?v.toLocaleString('es-VE',{maximumFractionDigits:1})+' s':'N/D',clock=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+ panel.append(n('h3','','Dimensionamiento y eficiencia operativa · Voz Soporte'),n('p','','Objetivo propuesto: ASA de 20 s. Alcance exclusivo VOZ_Soporte, canal Voz; no se mezclan las colas de gestión saliente. La vista no modifica turnos ni reglas de Genesys.'));
+ const current=Array.isArray(snapshot.q)?snapshot.q.find(r=>r[0]==='Voz'&&r[1]==='VOZ_Soporte'):null;
+ const avg=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a/b/1000:null;
+ const asa=current?avg(current[12],current[13]):null,wait=current?avg(current[6],current[5]):null;
+ const grid=n('div','bi-grid');
+ biKpiV4(grid,'ASA del corte',sec(asa),'Cola VOZ_Soporte · '+fmt.stamp(snapshot.date));
+ biKpiV4(grid,'Meta propuesta','20 s',Number.isFinite(asa)?'Reducción pendiente: '+fmt.pct(Math.max(0,100*(asa-20)/Math.max(asa,1))):'Sin base de respuesta');
+ biKpiV4(grid,'TME del corte',sec(wait),'Espera tWait, no solo contestadas');
+ biKpiV4(grid,'SLA informado',current&&Number.isFinite(current[9])&&current[10]>0&&current[9]<=current[10]?fmt.pct(100*current[9]/current[10]):'N/D','Umbral real de Genesys no verificado');
+ panel.append(grid);
+ const p=snapshot.voicePlanningV1;
+ let select=null;
+ if(p){
+  const historical=n('details','bi-detail');historical.open=true;
+  historical.append(n('summary','','Diagnóstico histórico: '+fmt.stamp(p.fromDate)+' al '+fmt.stamp(p.toDate)),n('p','','16 jornadas del cierre consultado, conciliadas con el total mensual en ofrecidas, contestadas, esperas y base de SLA. Bloques de 4 horas en dos jornadas seleccionadas por ASA alto; detalle de 30 minutos solo en la franja de mayor ASA de cada jornada. No representa todos los horarios del mes.'));
+  const tableRows=(rows,width)=>rows.map(r=>{
+   const x=voiceRowV1(r),day=fmt.stamp(p.fromDate.slice(0,8)+String(r[0]).padStart(2,'0')),label=width===1440?day:day+' · '+clock(r[1])+'–'+clock(r[1]+width);
+   return [label,fmt.num(x.offered),fmt.num(x.answered),sec(x.asa),sec(x.tme),fmt.pct(x.sla),sec(x.max),fmt.num(x.abandoned)];
+  });
+  const headers=['Fecha y franja','Ofrecidas','Atendidas','ASA','TME','SLA','Espera máx.','Abandono'];
+  historical.append(n('h4','','Evolución diaria'),biTableV4(headers,tableRows(p.daily,1440)),n('h4','','Jornadas críticas · bloques de 4 h'),biTableV4(headers,tableRows(p.blocks,240)),n('h4','','Franjas seleccionadas · 30 min'),biTableV4(headers,tableRows(p.halfHours,30)),n('p','','N/D = métrica ausente o sin base. SLA mostrado según umbral configurado en Genesys, no necesariamente 80/20. Los eventos de ofrecidas y atendidas pueden pertenecer a ventanas distintas; no restarlos para inferir abandonos. El máximo de espera es histórico, no una llamada actualmente en cola.'));
+  panel.append(historical);
+ }
+ const model=n('div','card'),form=n('div','bi-filterbar'),result=n('div','bi-grid'),notice=n('p');
+ model.append(n('h4','','Simulador Erlang C · cobertura simultánea'),n('p','','Supuestos editables: llegadas y tiempos de servicio aleatorios, cola estable, agentes dedicados, sin abandono. Se requiere TMO entrante validado. El TMO de cola mixto no debe usarse como TMO entrante oficial. 25 % de merma y 85 % de ocupación son hipótesis iniciales, no mediciones.'));
+ const items=p?.halfHours.filter(r=>Number.isSafeInteger(r[2]))||[];
+ if(items.length){
+  const options=items.map((r,i)=>[String(i),fmt.stamp(p.fromDate.slice(0,8)+String(r[0]).padStart(2,'0'))+' · '+clock(r[1])+'–'+clock(r[1]+30)+' · '+r[2]+' ofrecidas']);
+  const maxIndex=items.reduce((m,r,i)=>r[2]>items[m][2]?i:m,0);
+  select=biFieldV4(form,'Franja observada (opcional)','bi-voice-sample',[['','Entrada manual'],...options],String(maxIndex));
+  if(voicePlanMemoryV1.offered===null)voicePlanMemoryV1.offered=items[maxIndex][2];
+ }
+ const fields=[['offered','Llamadas ofrecidas en intervalo'],['aht','TMO entrante (segundos)'],['asaGoal','Meta ASA (s)'],['threshold','Umbral SLA (s)'],['slaGoal','Meta SLA (%)'],['occupancy','Ocupación máxima (%)'],['shrinkage','Merma planificada (%)'],['effective','Agentes efectivos disponibles (opcional)']];
+ const inputs={interval:biFieldV4(form,'Intervalo (min)','bi-voice-interval',[[15,'15'],[30,'30'],[60,'60']],String(voicePlanMemoryV1.interval))};
+ for(const [key,label] of fields){inputs[key]=biFieldV4(form,label,'bi-voice-'+key,[],voicePlanMemoryV1[key],'number');if(['aht','shrinkage','occupancy','slaGoal'].includes(key))inputs[key].step='0.1';}
+ const draw=()=>{
+  for(const [k,c] of Object.entries(inputs))voicePlanMemoryV1[k]=String(c.value).trim()===''?null:Number(c.value);
+  const r=erlangVoicePlanV1(voicePlanMemoryV1);result.replaceChildren();
+  if(!r){notice.textContent='Completa llamadas y TMO entrante válidos para calcular; los demás parámetros se pueden ajustar. Si la carga supera la capacidad del modelo, usa una franja menor.';return;}
+  notice.textContent='Escenario teórico; no es una garantía de SLA ni autorización para reasignar personal.';
+  biKpiV4(result,'Carga (Erlangs)',r.load.toFixed(2),'Ofrecidas × TMO / segundos del intervalo');
+  biKpiV4(result,'Agentes efectivos mínimos',fmt.num(r.net),'Simultáneos dedicados a voz');
+  biKpiV4(result,'Agentes programados',fmt.num(r.scheduled),'Con merma definida');
+  biKpiV4(result,'ASA estimado',sec(r.asa),'Objetivo '+voicePlanMemoryV1.asaGoal+' s');
+  biKpiV4(result,'SLA estimado',fmt.pct(r.sla===null?null:r.sla*100),'Dentro de '+voicePlanMemoryV1.threshold+' s');
+  biKpiV4(result,'Ocupación estimada',fmt.pct(r.occupancy*100),'En la capacidad efectiva calculada');
+  const effective=voicePlanMemoryV1.effective;
+  biKpiV4(result,'Déficit efectivo',Number.isSafeInteger(effective)&&effective>=0?fmt.num(Math.max(0,r.net-effective)):'Pendiente','Introduce agentes disponibles de la misma franja');
+ };
+ if(select)select.addEventListener('change',()=>{if(select.value==='')return;const r=items[Number(select.value)];if(!r)return;inputs.interval.value='30';inputs.offered.value=r[2];draw();});
+ Object.values(inputs).forEach(c=>{c.addEventListener('input',draw);c.addEventListener('change',draw);});
+ const actions=n('div','bi-links');actions.append(biBtnV4('Usar TMO ilustrativo de 220 s',()=>{inputs.aht.value=220;draw();}));model.append(form,actions,notice,result);panel.append(model);draw();
+ const live=n('div','card'),lf=n('div','bi-filterbar'),status=n('p','bi-callout');status.setAttribute('aria-live','polite');
+ live.append(n('h4','','Semáforo de intervención del supervisor'),n('p','','Lectura manual de Genesys en tiempo real: ASA de los últimos 15 minutos y mayor espera activa. Esta tarjeta no consulta en vivo ni envía alertas automáticas. El peor valor determina la intervención propuesta.'));
+ const recent=biFieldV4(lf,'ASA últimos 15 min (s)','bi-voice-recentASA',[],voicePlanMemoryV1.recentASA,'number'),oldest=biFieldV4(lf,'Mayor espera activa (s)','bi-voice-oldest',[],voicePlanMemoryV1.oldest,'number');
+ const update=()=>{const val=c=>String(c.value).trim()===''?null:Number(c.value);voicePlanMemoryV1.recentASA=val(recent);voicePlanMemoryV1.oldest=val(oldest);const a=voiceAlertV1(voicePlanMemoryV1.recentASA,voicePlanMemoryV1.oldest);status.textContent=a.level+(a.partial?' · lectura incompleta':'')+' · '+a.action;};
+ recent.addEventListener('input',update);oldest.addEventListener('input',update);
+ live.append(lf,status,biTableV4(['Umbral propuesto','Intervención'],[['Hasta 20 s','Mantener cobertura'],['>20–30 s','Revisar disponibilidad y pausas'],['>30–45 s','Evaluar refuerzo de voz'],['>45 s','Contingencia y control del impacto en otros canales']]),n('p','','Seguimiento semanal propuesto: 40 s → 30 s → 25 s → 20 s. Escalonar descansos, revisar transferencias y validar resolución/reincidencia. No reducir TMO a costa de calidad. No cambiar turnos hasta contrastar dotación real, ocupación y carga de todos los canales.'));
+ panel.append(live);parent.append(panel);update();
+}
+
 function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   if(!snapshot?.date||!host||host.querySelector('#adminForm42'))return false;
   installBIStyleV4();
@@ -520,7 +618,7 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   if(capacity){if(!sim)renderCapacityBIV4(host,snapshot,staff);return true;}
   if(!executive){
     const current=String(periodValue).toLowerCase()===new Intl.DateTimeFormat('es-VE',{month:'long',timeZone:'UTC'}).format(new Date(snapshot.date.slice(0,7)+'-01T12:00:00Z')).toLowerCase()||periodValue==='annual';
-    if(page==='Genesys Cloud'&&current){const coverage=host.querySelector('#tn-bi-v4-coverage');if(!coverage){const panel=biNodeV4('section');panel.id='tn-bi-v4-coverage';renderQueueCoverageBIV4(panel,snapshot);host.prepend(panel);}}
+    if(page==='Genesys Cloud'&&current){const coverage=host.querySelector('#tn-bi-v4-coverage');if(!coverage){const panel=biNodeV4('section');panel.id='tn-bi-v4-coverage';renderQueueCoverageBIV4(panel,snapshot);renderVoicePlanningV1(panel,snapshot);host.prepend(panel);}}
     else host.querySelector('#tn-bi-v4-coverage')?.remove();
     return false;
   }
@@ -528,4 +626,4 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   if(old?.dataset.scope===scope)return true;old?.remove();
   renderExecutiveBIV4(host,snapshot,scope,navigate);return true;
 }
-if(typeof module==='object'&&module.exports)Object.assign(module.exports,{observedMetricsBIV4,coverageNoteBIV4,observedTextBIV4,departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
+if(typeof module==='object'&&module.exports)Object.assign(module.exports,{erlangVoiceStatsV1,erlangVoicePlanV1,voiceAlertV1,voiceRowV1,renderVoicePlanningV1,observedMetricsBIV4,coverageNoteBIV4,observedTextBIV4,departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});

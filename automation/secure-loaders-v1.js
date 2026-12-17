@@ -56,7 +56,7 @@ async function loadTipificationsV1(key){
     if(d.period.from!=='2026-11-01'||d.period.to!=='2026-11-30')throw Error('Histórico de noviembre incompleto');
     tipificationsHistoryV1['2026-11']=d;
   }catch(e){console.warn('Tipificaciones de noviembre no disponibles; no se sustituyen con otro mes.',e.name);}};
-  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key),loadThorDurationHistoryV3(key)]);
+  await Promise.all([current(),historical(),loadMonthlyArchive(key),loadEquivalentCuts(key),loadExecutiveHistory(key),loadIncidentFollowup(key),loadThorDurationHistoryV3(key),loadVoicePlanningV1(key)]);
 }
 
 async function loadEquivalentCuts(key) {
@@ -313,6 +313,34 @@ function validateWhatsappPulseV1(data){
  return data;
 }
 if(typeof module==='object'&&module.exports)module.exports.validateWhatsappPulseV1=validateWhatsappPulseV1;
+
+const VOICE_PLANNING_ENVELOPE_V1={"version":1,"publicKey":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEshs/98pVeduJLzN1whUPPT/2N84N57kTzqehClUv9gvrL+JrKWrxUEgFGOmKTUGuz8ExHwybozzwl15KgudadQ==","ephemeral":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEh8dwnhXqFEnIjcf7cd5JprMvH8Y/svZ66t/fyrlhmMxq/5a0src3/reXpqSSYS1oHConzRa00uD1R5gDK4FfTQ==","salt":"lR/bIZkPXlnAYtGWvf0WdA==","iv":"DwPcWCSkkbMR9+ny","ciphertext":"pjseF7SHyJWuy996fYFn4JgDq7xqj7jOVMJf/M7wVDhd2CaEjqlY0IO+geYieTadu3dxR9Flejomx0IUSm9JyOjo1kPE81gXezT4K2nE6AoGgd0746RoWB5hlim+wP5cz1JO3yRL8jGVQj5VyAcekVa2jS6gQ7yPSERWIWp4mzc+IF0gs85gROhnxg9/leFxqiPmbPn8quWZkLd/Z0MkdrZMQJfROf26XBukRDArB6MpEZ1lJPKHcbMRwHEvrTXgmCWDtmDML8DBnXf4QGtM2fxkHLWOFYmBmw1P76P7Y8ChaFp4ypVrNIqtOmI1su3+XrmUgYhVWMhOAw83VF6L8ts4iDsgPzyPMVhLV+kfGFVwJw6xZ7W79B84qsje77AM9fd0Di4ttDi520+WZZu25BBPzuOCp8e7TRQ3Zk11WQSepz+vEg1QuFmlqizkIl3qHonn+x727G91W3pz7M+waU1ByfOoP83Q7aQFSIvaGcUxNj/q+GVDrAQOfLHyFpzYHFu7t9HmUcGbrPMKmbrBV15wEfbfBnxVotAxHXnTOaY2IDXaK5X3pqMjfJrgYTVA6j5SY0zc9zaDGMxzsydyYvkJm4QU79UhJGxtdh7Xg/846lATupYnCw9gk6b5BfPBGCBxtNEeR08Kztbwt3aoVYP0Ftxj2fO56d3jLUU/XLHu/+fp+4eOYyaoe2dV2bC7mplaM+4dZ451MjLK8dJ0irrJpB59g7Ql2iMNQ5B4XOjLStAXFvY6IX1Ksn7n7Fe4q4Rbh8qQooxHcxPsrB654soMxJC2l40TnpZfYebJn+7jVplHyalr4Uq1xu/qq2TAI8TNHnK3VtJUUVkj+Zz5aCCxlaPn9omx+dlAC7x+ugz4gbeixnb3H7n0wmiTqqkYz/S8XvxKQTNaJaXhbyBxuIscdy/tHidNLy7qAXns0hYlYuyIs7BR2/H87IZPIVgOexDWkcDEURLX+2S3VEIxF349o4rVSBwGyq5zg3mbjrYZ6JYsjG6/lN7W3o2oqqokr6xsAx6993+qEz3VXqRSPrzJNTePIQVm9GWjFn2OPZSu7EV7PRUpbc5AGRZGjtBtdZRcwZHl4Ql+/Poy7DV/iS6DVgOweA1ho/K+q+W8TYYSMKbXHluBR8ZEWmCF/ig1+i49VNI63fYP2zSxF3td4DLAkF96qupwzzHsLsuA70SKsaRi7fhmE82StjyRh1QwIqB7Rtucs/v8BXiMQutBF5kOOzT0sAvpJi9SIpIcMl+peZCxSbMw4IOdhnwYlY0y8J6moMzxal9fn7zzfFdUVTz4r/a16vDL1ZUPuULvN02JBeg4XEpgLbAuxVdtIoBq1T0ME7csSd+rQ6vZaPd1V7WvexiCaC9LYMeesHzIOd6oUjdKwNhK9Ph0PbWPaCLomhyh01DUWN9Rv0B01U/wPI6cu6ipiFUVpahfwAcd3H9eh+kWVaxzzMT2C7cBp8vqWby8f8v0qXkFeE02pxpwMPMXLbQ3ukGwICdCHVV7fsLIn/+iPpsHpGFEYH2hso9jRzMD+OE0OhvtRcQKiNm9i9n0rS0s5ilyGF30gy/RDuPPhx3TkGhRJZo/mh9nhbhC/hahOWSBX9EmVkUQOmTFUif3nb0CReFp6X3q367kSYlNZjGPhvyeP23Z5sjzeZg="};
+
+/* Independent, immutable voice diagnostic. Operational observations remain encrypted. */
+function validateVoicePlanningV1(p){
+ const check=x=>{if(!x)throw Error('Diagnóstico de voz inválido');},count=x=>Number.isSafeInteger(x)&&x>=0,sec=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+ const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&new Date(x+'T12:00:00Z').toJSON()?.slice(0,10)===x;
+ check(p?.kind==='voice-planning'&&p.schemaVersion===1&&p.source==='Genesys Cloud reporte_colas'&&p.queue==='VOZ_Soporte'&&p.timezone==='America/Caracas'&&date(p.fromDate)&&date(p.toDate)&&date(p.queriedOn)&&p.fromDate===p.toDate.slice(0,7)+'-01'&&p.queriedOn>p.toDate);
+ const n=Number(p.toDate.slice(8)),ci=[2,3,5,7,8,9],si=[4,6,10],core=[2,3,4,5,6,8,9];
+ const row=r=>Array.isArray(r)&&r.length===11&&ci.every(i=>r[i]===null||count(r[i]))&&si.every(i=>r[i]===null||sec(r[i]))&&[[3,4],[5,6],[8,9]].every(([a,b])=>(r[a]===null)===(r[b]===null))&&(r[8]===null||r[8]<=r[9])&&!(r[3]===0&&r[4]>0)&&!(r[5]===0&&r[6]>0);
+ check(Array.isArray(p.baseline)&&p.baseline.length===9&&row([0,0,...p.baseline])&&p.baseline.every(v=>v!==null));
+ check(Array.isArray(p.daily)&&p.daily.length===n&&p.daily.every((r,i)=>row(r)&&r[0]===i+1&&r[1]===0&&core.every(k=>r[k]!==null)));
+ const reconcile=(rs,parent)=>core.every(i=>Math.abs(rs.reduce((s,r)=>s+(r[i]===null?0:r[i]),0)-parent[i])<.002);
+ check(reconcile(p.daily,[0,0,...p.baseline]));
+ check(Array.isArray(p.blocks)&&p.blocks.length>0&&p.blocks.every(r=>row(r)&&count(r[0])&&r[0]>=1&&r[0]<=n&&count(r[1])&&r[1]<1440&&r[1]%240===0));
+ const days=[...new Set(p.blocks.map(r=>r[0]))];
+ for(const d of days){const g=p.blocks.filter(r=>r[0]===d);check(g.length===6&&g.every((r,i)=>r[1]===i*240)&&reconcile(g,p.daily[d-1]));}
+ check(Array.isArray(p.halfHours)&&p.halfHours.length>0&&p.halfHours.every(r=>row(r)&&days.includes(r[0])&&count(r[1])&&r[1]<1440&&r[1]%30===0));
+ const keys=[...new Set(p.halfHours.map(r=>r[0]+'|'+Math.floor(r[1]/240)*240))];
+ for(const k of keys){const [d,start]=k.split('|').map(Number),g=p.halfHours.filter(r=>r[0]===d&&Math.floor(r[1]/240)*240===start),parent=p.blocks.find(r=>r[0]===d&&r[1]===start);check(parent&&g.length===8&&g.every((r,i)=>r[1]===start+i*30)&&reconcile(g,parent));}
+ return p;
+}
+if(typeof module==='object'&&module.exports)module.exports.validateVoicePlanningV1=validateVoicePlanningV1;
+async function loadVoicePlanningV1(key){
+ if(!daily65)return;
+ try{daily65.voicePlanningV1=validateVoicePlanningV1(await decryptOperationalEnvelopeV1(VOICE_PLANNING_ENVELOPE_V1,key));}
+ catch(e){console.warn('Diagnóstico histórico de voz no disponible.',e.name);}
+}
 
 async function loadThorDurationHistoryV3(key){
  if(!daily65)return;
