@@ -286,7 +286,7 @@ function renderDemandBIV4(parent,snapshot,periodValue){
     const selected=months.find(m=>monthName(m).split(' de ')[0].toLowerCase()===String(periodValue).toLowerCase());
     const picker=biFieldV4(choices,'Mes analizado','bi-demand-month',labels,selected||biV4Demand.month||current);
     if(!picker.value)picker.value=current;
-    const compare=biFieldV4(choices,'Comparar con','bi-demand-compare',[['','Sin comparación'],...labels],biV4Demand.compare||months.find(m=>m<picker.value)||'');
+    const compare=biFieldV4(choices,'Comparar con','bi-demand-compare',[['','Sin comparación'],...labels],biV4Demand.month?biV4Demand.compare:months.find(m=>m<picker.value)||'');
     const metric=biFieldV4(choices,'Indicador','bi-demand-metric',[['thor','THOR · DAKSO'],['message','Soporte · mensajería ofrecida'],['voice','Soporte · llamadas ofrecidas']],biV4Demand.metric);
     const reset=biBtnV4('Restablecer',()=>{picker.value=current;compare.value=months.find(m=>m<current)||'';metric.value='thor';draw()});choices.append(reset);
     function heatCell(day,value,max){
@@ -323,7 +323,7 @@ function renderDemandBIV4(parent,snapshot,periodValue){
         const result=matchedDemandBIV4(a,b),comparison=n('div','card');
         comparison.append(n('h4','','Comparación de días equivalentes · 1 a '+result.rows.length),n('p','',monthName(picker.value)+' (azul) vs '+monthName(compare.value)+' (gris). Solo se calcula una variación total si ambos rangos tienen cobertura completa.'));
         const stats=n('div','bi-grid');biKpiV4(stats,'Mes seleccionado',fmt.num(result.totalLeft),monthName(picker.value));biKpiV4(stats,'Mes de comparación',fmt.num(result.totalRight),monthName(compare.value));biKpiV4(stats,'Variación',fmt.pct(result.deltaPct),'Días equivalentes');comparison.append(stats);
-        const chart=n('div','bi-compare');chart.setAttribute('aria-label','Barras diarias de los dos meses; valores exactos en la tabla');
+        const chart=n('div','bi-compare');chart.setAttribute('role','img');chart.setAttribute('aria-label','Barras diarias de los dos meses; valores exactos en la tabla');
         const peakVal=Math.max(1,...result.rows.flatMap(r=>[r.left??0,r.right??0]));
         for(const r of result.rows){const pair=n('div','bi-daypair');pair.title='Día '+r.day+' · '+fmt.num(r.left)+' / '+fmt.num(r.right);
           for(const v of [r.left,r.right]){const bar=n('span');bar.dataset.missing=String(v===null);bar.style.height=v===null?'0%':Math.max(v===0?0:1,100*v/peakVal)+'%';pair.append(bar)}
@@ -400,7 +400,7 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   for(const [name,key] of names){const g=biFieldV4(goalFields,name,'bi-ref-'+key,[],biV4Filters[key],'number');g.max='100';goalInputs[key]=g;}
   const slaBody=n('div'),volBody=n('div');
   sla.append(n('h4','','Nivel de servicio por canal'),n('p','','SLA ponderado por base evaluable de las colas filtradas.'),slaBody,goals);
-  volume.append(n('h4','','Demanda ofrecida por canal'),n('p','','Participación relativa entre canales del ámbito seleccionado.'),volBody);
+  volume.append(n('h4','','Demanda ofrecida por canal'),n('p','','Comparación de volumen entre canales. La barra de mayor longitud corresponde al canal con más ofrecidas.'),volBody);
   split.append(sla,volume);
   const table=n('details','bi-detail'),tableBody=n('div');table.append(n('summary','','Ver bases, tiempos y tasas exactas'),tableBody);
   overview.append(filters,values,split,table);section.append(overview);

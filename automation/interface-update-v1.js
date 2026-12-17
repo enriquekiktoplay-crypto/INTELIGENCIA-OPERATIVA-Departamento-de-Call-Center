@@ -1415,7 +1415,18 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage)sectionLinks();
     }
-    const biRendered=typeof renderIntelligenceBIV4==='function'&&renderIntelligenceBIV4(snapshot,host,currentPage,periodControl.value,name=>show(name),staff);
+    let biRendered=false;
+    try {
+      if(typeof renderIntelligenceBIV4==='function')biRendered=renderIntelligenceBIV4(snapshot,host,currentPage,periodControl.value,name=>show(name),staff);
+      host.querySelector('#tn-bi-v4-fallback')?.remove();
+    } catch(error) {
+      host.querySelector('#tn-bi-v4')?.remove();host.querySelector('#tn-capacity-v4')?.remove();
+      if(!host.querySelector('#tn-bi-v4-fallback')){
+        const note=node('div','ui1-view-context','La vista BI no se pudo mostrar. Se conserva la interfaz de referencia y las cifras del corte.');
+        note.id='tn-bi-v4-fallback';note.setAttribute('role','status');host.prepend(note);
+      }
+      console.warn('Vista BI no disponible',error?.name||'Error');
+    }
     if(biRendered)host.querySelector('#tn-intelligence-v3')?.remove();
     else if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});

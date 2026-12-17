@@ -35,3 +35,60 @@ test('BI renderer never runs in a gated finance view',()=>{
  let accessed=false;const host={querySelector(s){assert.equal(s,'#adminForm42');return {};},prepend(){accessed=true}};
  assert.equal(renderIntelligenceBIV4({date:'2026-12-03'},host,'Gestión financiera','annual',()=>{},null),false);assert.equal(accessed,false);
 });
+
+
+/* Minimal synthetic DOM: exercise the real rendering and control callbacks without operational data. */
+function fixtureDom(){
+ class N{
+  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.style={};this.events={};this.attributes={};this._text='';this._value='';this.parentElement=null;this.id='';this.open=false;}
+  get textContent(){return this._text+this.children.map(x=>x.textContent).join(' ');}
+  set textContent(v){this._text=String(v);this.children=[];}
+  get value(){return this._value;}
+  set value(v){this._value=String(v??'');}
+  get lastChild(){return this.children.at(-1);}
+  append(...nodes){for(const n of nodes){n.parentElement=this;this.children.push(n);}}
+  prepend(...nodes){for(const n of nodes)n.parentElement=this;this.children.unshift(...nodes);}
+  replaceChildren(...nodes){for(const n of this.children)n.parentElement=null;this.children=[];this._text='';this.append(...nodes);}
+  remove(){const p=this.parentElement;if(p){p.children=p.children.filter(x=>x!==this);this.parentElement=null;}}
+  setAttribute(k,v){this.attributes[k]=String(v);}
+  addEventListener(name,fn){(this.events[name]??=[]).push(fn);}
+  fire(name){for(const fn of this.events[name]||[])fn({target:this});}
+  find(fn){if(fn(this))return this;for(const c of this.children){const r=c.find(fn);if(r)return r;}return null;}
+  querySelector(s){return this.find(n=>s.startsWith('#')&&n.id===s.slice(1));}
+ }
+ const head=new N('head'),host=new N('main');
+ const document={head,createElement:tag=>new N(tag),getElementById:id=>head.querySelector('#'+id)||host.querySelector('#'+id)};
+ return {document,host};
+}
+test('executive UI mounts once and responds to scope, SLA reference and historical demand controls',()=>{
+ const {document,host}=fixtureDom(),old=global.document,calls=[];global.document=document;
+ try{
+  const snapshot={date:'2026-12-03',q:[q('Voz','VOZ_Soporte',10,8,10),q('Voz','VOZ_Admin_Test City',5,2,5)],thor:{days:[3,4,5],hour:[['08:00',7]],total:12},state:{verification:{exactIdMatch:true}},executiveHistory:{'2026-11':{from:'2026-11-01',days:[{date:'2026-11-01',thor:2},{date:'2026-11-02',thor:4},{date:'2026-11-03',thor:6}],support:{voice:{offered:100},message:{offered:200}}}}};
+  const render=()=>renderIntelligenceBIV4(snapshot,host,'Último corte','annual',x=>calls.push(x),null);
+  assert.equal(render(),true);
+  const panel=host.querySelector('#tn-bi-v4');assert.ok(panel);assert.ok(panel.textContent.includes('Panorama del Contact Center'));
+  const dept=host.querySelector('#bi-executive-dept');dept.value='Administración';dept.fire('change');
+  const site=host.querySelector('#bi-executive-site');assert.equal(site.disabled,false);site.value='Test City';site.fire('change');assert.ok(panel.textContent.includes('1 filas de canal y cola'));
+  const ref=host.querySelector('#bi-ref-goalVoice');ref.value='35';ref.fire('input');assert.ok(panel.textContent.includes('Cumple referencia'));
+  const button=panel.find(n=>n.tagName==='BUTTON'&&n.textContent==='Dimensionar personal');button.fire('click');assert.deepEqual(calls,['Personal']);
+  const detail=panel.find(n=>n.tagName==='DETAILS'&&n.textContent.startsWith('Demanda y comparativa histórica'));
+  assert.ok(detail);assert.equal(host.querySelector('#bi-demand-month'),null);detail.open=true;detail.fire('toggle');
+  assert.equal(host.querySelector('#bi-demand-month').value,'2026-12');assert.equal(host.querySelector('#bi-demand-compare').value,'2026-11');assert.ok(detail.textContent.includes('Comparación de días equivalentes'));
+  assert.equal(render(),true);assert.equal(host.querySelector('#tn-bi-v4'),panel);
+ }finally{global.document=old;}
+});
+test('capacity UI calculates from editable values, suggests accounts, preserves scenario while navigating',()=>{
+ const {document,host}=fixtureDom(),old=global.document;global.document=document;
+ try{
+  const snapshot={date:'2026-12-03',executiveHistory:{'2026-11':{support:{voice:{offered:100},message:{offered:200}}}}};
+  const staff={date:'2026-12-03T00:00:00Z',rows:[['Synthetic A','Soporte','S','Agente'],['Synthetic B','Soporte','S','Agente'],['Synthetic supervisor','Soporte','S','Supervisor']]};
+  const mount=()=>renderIntelligenceBIV4(snapshot,host,'Personal','annual',()=>{},staff);
+  assert.equal(mount(),true);assert.equal(host.querySelector('#bi-capacity-staff').value,'2');
+  assert.equal(host.querySelector('#bi-capacity-demand').value,'300');
+  const clients=host.querySelector('#bi-capacity-clients'),additional=host.querySelector('#bi-capacity-additional');
+  clients.value='1000';clients.fire('input');additional.value='500';additional.fire('input');
+  const panel=host.querySelector('#tn-capacity-v4');assert.ok(panel.textContent.includes('Agentes recomendados +3'));assert.ok(panel.textContent.includes('Interacciones adicionales 150'));
+  host.replaceChildren();assert.equal(mount(),true);assert.equal(host.querySelector('#bi-capacity-clients').value,'1000');assert.equal(host.querySelector('#bi-capacity-additional').value,'500');
+  host.querySelector('#bi-capacity-clients').value='0';host.querySelector('#bi-capacity-clients').fire('input');assert.ok(host.querySelector('#tn-capacity-v4').textContent.includes('Ingresa una base positiva'));
+ }finally{global.document=old;}
+});
