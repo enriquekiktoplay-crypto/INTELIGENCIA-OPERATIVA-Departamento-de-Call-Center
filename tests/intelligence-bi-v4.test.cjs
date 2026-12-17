@@ -92,3 +92,26 @@ test('capacity UI calculates from editable values, suggests accounts, preserves 
   host.querySelector('#bi-capacity-clients').value='0';host.querySelector('#bi-capacity-clients').fire('input');assert.ok(host.querySelector('#tn-capacity-v4').textContent.includes('Ingresa una base positiva'));
  }finally{global.document=old;}
 });
+
+
+test('partial observed KPIs retain matched bases and never impute missing values',()=>{
+ const {observedMetricsBIV4,observedTextBIV4}=require('../automation/intelligence-v3.js');
+ const a=q('Voz','A',10,8,10,2,120000),b=q('Voz','B',20,null,null,4,360000);
+ a[5]=10;a[6]=200000;a[12]=60000;a[13]=8;b[4]=null;b[5]=null;b[6]=null;b[3]=null;
+ const m=observedMetricsBIV4([a,b]);
+ assert.equal(m.offered,30);assert.equal(m.answered,10);assert.equal(m.sla,80);assert.equal(m.slaBase,10);assert.equal(m.handleSeconds,80);assert.equal(m.waitSeconds,20);
+ assert.equal(m.abandonPct,0);assert.equal(m.abBase,10);
+ assert.deepEqual(m.coverage.sla,{known:1,total:2});assert.equal(observedTextBIV4(m,'sla',String),'80*');
+ assert.equal(observedMetricsBIV4([b]).abandonPct,null);assert.equal(observedMetricsBIV4([]).offered,null);
+});
+test('historical Genesys THOR observations remain separate from DAKSO',()=>{
+ const snapshot={date:'2026-12-03',executiveHistory:{'2026-07':{from:'2026-07-01',days:[{date:'2026-07-01',thorGenesys:17,thor:null}]}}};
+ assert.equal(demandCalendarBIV4(snapshot,'2026-07','thorGenesys')[0].value,17);
+ assert.equal(demandCalendarBIV4(snapshot,'2026-07','thor')[0].value,null);
+});
+test('Pulse schema checks daily/hourly reconciliation and does not infer an absent interval',()=>{
+ const {validateWhatsappPulseV1}=require('../automation/secure-loaders-v1.js');
+ const hours=Array.from({length:24},(_,i)=>i===0?[12,2]:[0,0]);
+ const p={kind:'dakso-whatsapp-pulse',schemaVersion:1,source:'DAKSO conversations_pulse',channel:'whatsapp_genesys',timezone:'America/Caracas',from:'2026-12-01',to:'2026-12-02',queriedOn:'2026-12-03',total:12,days:[5,7],hours,observedHourBuckets:2,expectedHourBuckets:48};
+ assert.equal(validateWhatsappPulseV1(p),p);assert.throws(()=>validateWhatsappPulseV1({...p,total:13}));assert.throws(()=>validateWhatsappPulseV1({...p,observedHourBuckets:48}));
+});

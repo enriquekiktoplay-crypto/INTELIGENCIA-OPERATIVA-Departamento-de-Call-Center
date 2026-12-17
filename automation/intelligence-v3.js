@@ -90,6 +90,8 @@ function renderIntelligenceV3(snapshot,host,page,periodValue,navigate){
     }
     panel.append(links);
   }
+  if(thorPage)renderWhatsappPulseBIV4(panel,snapshot);
+  if(control)renderQueueCoverageBIV4(panel,snapshot);
   host.prepend(panel);
 }
 if(typeof module==='object'&&module.exports)module.exports={deriveOperationalInsightsV3,renderIntelligenceV3};
@@ -115,6 +117,64 @@ function metricsBIV4(rows){
   const sla=rows.every(r=>valid(r[9])&&valid(r[10])&&r[9]<=r[10])?rate(slaMet,slaBase):null;
   return {offered,answered,abandoned,abandonPct:rate(abandoned,offered),handled,handleSeconds:valid(handleMs)&&valid(handled)&&handled>0?handleMs/handled/1000:null,sla,slaMet,slaBase,queues:rows.length};
 }
+
+/* Verified observations, never imputed zeros. Numerators and denominators share the same rows. */
+function observedMetricsBIV4(rows){
+ const valid=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0,cov={};
+ const collect=(key,columns,predicate=()=>true)=>{
+   const selected=rows.filter(r=>columns.every(c=>valid(r[c]))&&predicate(r));
+   cov[key]={known:selected.length,total:rows.length};
+   return columns.map(c=>selected.length?selected.reduce((s,r)=>s+r[c],0):null);
+ };
+ const [offered]=collect('offered',[2]),[answered]=collect('answered',[3]),[abandoned]=collect('abandoned',[4]);
+ const [abCount,abBase]=collect('abandonPct',[4,2],r=>r[4]<=r[2]);
+ const [slaMet,slaBase]=collect('sla',[9,10],r=>r[9]<=r[10]);
+ const [handled,handleMs]=collect('handleSeconds',[7,8],r=>r[7]>0||r[8]===0);
+ const [waitCount,waitMs]=collect('waitSeconds',[5,6],r=>r[5]>0||r[6]===0);
+ const [answerMs,answerCount]=collect('asaSeconds',[12,13],r=>r[13]>0||r[12]===0);
+ const div=(a,b,k)=>a!==null&&b>0?a/b*k:null;
+ return {offered,answered,abandoned,abandonPct:div(abCount,abBase,100),abBase,sla:div(slaMet,slaBase,100),slaMet,slaBase,handled,handleSeconds:div(handleMs,handled,.001),waitCount,waitSeconds:div(waitMs,waitCount,.001),asaSeconds:div(answerMs,answerCount,.001),queues:rows.length,coverage:cov};
+}
+function coverageNoteBIV4(m,key){
+ const c=m.coverage?.[key];if(!c||!c.total)return 'Sin filas en el ámbito';
+ if(!c.known)return 'No informado por la fuente · 0/'+c.total+' filas';
+ return (c.known<c.total?'Parcial · ':'Cobertura de filas ')+c.known+'/'+c.total;
+}
+function observedTextBIV4(m,key,format){
+ const v=m[key],c=m.coverage?.[key];
+ return Number.isFinite(v)?format(v)+(c&&c.known<c.total?'*':''):(c?.known?'Sin base evaluable':'No informado');
+}
+function renderQueueCoverageBIV4(parent,snapshot){
+ const n=biNodeV4,fmt=biFormatsV4(),p=n('section','card');
+ p.append(n('h3','','Cobertura de indicadores Genesys · revisión de N/D'),n('p','','Corte '+fmt.stamp(snapshot.date)+' · todas las colas del snapshot. * Parcial: subtotal de filas válidas, no total de la organización. Esta vista tiene alcance independiente.'));
+ const rows=Array.isArray(snapshot.q)?snapshot.q:[],data=['Voz','Mensajería','Correo','Chat'].map(ch=>({ch,...observedMetricsBIV4(rows.filter(r=>r[0]===ch))}));
+ const fmtValue=(r,k,fn)=>!r.queues&&r.ch==='Chat'&&snapshot.coverage?.chat==='verified-empty'?'Sin registros':observedTextBIV4(r,k,fn);
+ p.append(biTableV4(['Canal','Ofrecidas','Atendidas','TME','ASA','TMO','SLA','Abandono / ofrecidas'],data.map(r=>[r.ch,fmtValue(r,'offered',fmt.num),fmtValue(r,'answered',fmt.num),fmtValue(r,'waitSeconds',fmt.dur),fmtValue(r,'asaSeconds',fmt.dur),fmtValue(r,'handleSeconds',fmt.dur),fmtValue(r,'sla',fmt.pct),fmtValue(r,'abandonPct',fmt.pct)])));
+ const detail=n('details','bi-detail');
+ detail.append(n('summary','','Ver cobertura exacta de cada indicador'),biTableV4(['Canal','Indicador','Cobertura de filas','Base evaluada'],data.flatMap(r=>[['offered','Ofrecidas',r.offered],['answered','Atendidas',r.answered],['waitSeconds','TME',r.waitCount],['handleSeconds','TMO',r.handled],['sla','SLA',r.slaBase],['abandonPct','Abandono',r.abBase]].map(([k,label,base])=>[r.ch,label,coverageNoteBIV4(r,k),fmt.num(base)]))));
+ p.append(detail,n('p','','TME usa tWait; ASA usa tAnswered; TMO usa tHandle. El abandono requiere conteo y ofrecidas de las mismas filas. No se calcula por diferencia entre ofrecidas y atendidas.'));
+ parent.append(p);
+}
+function renderWhatsappPulseBIV4(parent,snapshot){
+ const pulse=snapshot?.whatsappPulseV1;if(!pulse)return;
+ const n=biNodeV4,fmt=biFormatsV4(),card=n('section','card');
+ card.append(n('h3','','THOR · WhatsApp: serie observada recuperada'),n('p','','Fuente independiente DAKSO conversations_pulse · '+fmt.stamp(pulse.from)+' al '+fmt.stamp(pulse.to)+' · hora de Venezuela · consulta '+fmt.stamp(pulse.queriedOn)+'. No sustituye el reporte consolidado.'));
+ if(pulse.to!==snapshot.date)card.append(n('div','bi-callout','Serie histórica independiente: el corte actual es '+fmt.stamp(snapshot.date)+'. No se usa para completar otro período.'));
+ const grid=n('div','bi-grid');
+ biKpiV4(grid,'Conversaciones observadas',fmt.num(pulse.total),'Total reconciliado con la propia serie diaria y horaria');
+ biKpiV4(grid,'Días observados',pulse.days.length+' / '+pulse.days.length,'Cobertura de días de la consulta');
+ biKpiV4(grid,'Horas observadas',pulse.observedHourBuckets+' / '+pulse.expectedHourBuckets,'Un intervalo ausente no se imputa como cero');
+ if(pulse.to===snapshot.date&&Number.isFinite(snapshot.whatsapp?.total))biKpiV4(grid,'Diferencia frente al consolidado',fmt.num(pulse.total-snapshot.whatsapp.total),'Pulse menos total WhatsApp; mantener fuentes separadas');
+ card.append(grid);
+ const hours=n('div','bi-hours'),max=Math.max(1,...pulse.hours.map(r=>r[0])),days=pulse.days.length;
+ pulse.hours.forEach(([count,observed],i)=>{
+   const cell=n('div','bi-cell');cell.dataset.level=observed?String(Math.max(1,Math.ceil(count/max*5))):'none';
+   cell.append(n('small','',String(i).padStart(2,'0')+':00'),n('strong','',observed?fmt.num(count)+(observed<days?'*':''):'N/D'));cell.title='Intervalos observados: '+observed+' de '+days;hours.append(cell);
+ });
+ card.append(n('h4','','Demanda horaria observada · solo WhatsApp'),hours,n('p','','* Subtotal de horas observadas; falta al menos un intervalo de ese horario. No es TME de Genesys.'));
+ const detail=n('details','bi-detail');detail.append(n('summary','','Ver conversaciones por día'),biTableV4(['Día','Conversaciones observadas'],pulse.days.map((v,i)=>[fmt.stamp(pulse.from.slice(0,8)+String(i+1).padStart(2,'0')),fmt.num(v)])));card.append(detail);parent.append(card);
+}
+
 function referenceStatusBIV4(value,target){
   if(!Number.isFinite(value)||!Number.isFinite(target)||value<0||value>100||target<0||target>100)return {state:'unknown',gap:null,label:'N/D'};
   const gap=value-target;
@@ -132,7 +192,7 @@ function staffingScenarioBIV4(input){
 }
 function demandCalendarBIV4(snapshot,month,metric){
   const known=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
-  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!['thor','message','voice'].includes(metric))return [];
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!['thor','thorGenesys','message','voice'].includes(metric))return [];
   const current=snapshot?.date?.slice(0,7),historical=snapshot?.executiveHistory?.[month];
   const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
   const count=month===current?Math.min(last,Number(snapshot.date.slice(8))):last;
@@ -143,7 +203,7 @@ function demandCalendarBIV4(snapshot,month,metric){
   if(month===current){
     if(metric==='thor'&&Array.isArray(snapshot?.thor?.days)&&snapshot.thor.days.length===count){
       snapshot.thor.days.forEach((v,i)=>dayMap.set(month+'-'+String(i+1).padStart(2,'0'),known(v)));
-    }else if(metric!=='thor'&&Array.isArray(live?.days)&&live.from===month+'-01'&&live.to?.slice(0,7)===month){
+    }else if(['message','voice'].includes(metric)&&Array.isArray(live?.days)&&live.from===month+'-01'&&live.to?.slice(0,7)===month){
       live.days.forEach(d=>dayMap.set(d.date,known(d[metric])));
     }
   }else if(Array.isArray(historical?.days)&&historical.from===month+'-01'){
@@ -287,7 +347,7 @@ function renderDemandBIV4(parent,snapshot,periodValue){
     const picker=biFieldV4(choices,'Mes analizado','bi-demand-month',labels,selected||biV4Demand.month||current);
     if(!picker.value)picker.value=current;
     const compare=biFieldV4(choices,'Comparar con','bi-demand-compare',[['','Sin comparación'],...labels],biV4Demand.month?biV4Demand.compare:months.find(m=>m<picker.value)||'');
-    const metric=biFieldV4(choices,'Indicador','bi-demand-metric',[['thor','THOR · DAKSO'],['message','Soporte · mensajería ofrecida'],['voice','Soporte · llamadas ofrecidas']],biV4Demand.metric);
+    const metric=biFieldV4(choices,'Indicador','bi-demand-metric',[['thor','THOR · DAKSO'],['thorGenesys','THOR · Genesys histórico'],['message','Soporte · mensajería ofrecida'],['voice','Soporte · llamadas ofrecidas']],biV4Demand.metric);
     const reset=biBtnV4('Restablecer',()=>{picker.value=current;compare.value=months.find(m=>m<current)||'';metric.value='thor';draw()});choices.append(reset);
     function heatCell(day,value,max){
       const cell=n('div','bi-cell');cell.dataset.level=Number.isFinite(value)?String(Math.max(1,Math.ceil(value/Math.max(max,1)*5))):'none';
@@ -413,25 +473,28 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   function draw(){
     Object.assign(biV4Filters,{department:dept.value,site:sites.value,channel:channel.value});
     for(const [key,input] of Object.entries(goalInputs)){const v=input.value.trim();biV4Filters[key]=v===''?null:Number(v);}
-    const filtered=selectQueuesBIV4(rows,biV4Filters),m=metricsBIV4(filtered);
+    const filtered=selectQueuesBIV4(rows,biV4Filters),m=observedMetricsBIV4(filtered);
     values.replaceChildren();
-    biKpiV4(values,'Ofrecidas a las colas',fmt.num(m.offered),m.queues+' filas de canal y cola');
-    biKpiV4(values,'Atendidas',fmt.num(m.answered),'Tramos contestados de Genesys');
-    biKpiV4(values,'SLA ponderado',fmt.pct(m.sla),fmt.num(m.slaMet)+' / '+fmt.num(m.slaBase)+' evaluadas');
-    biKpiV4(values,'Abandono / ofrecidas',fmt.pct(m.abandonPct),fmt.num(m.abandoned)+' abandonos · N/D si faltan métricas');
-    biKpiV4(values,'TMO de manejo',fmt.dur(m.handleSeconds),'Suma de manejo / tramos manejados');
+    const value=(key,fn)=>observedTextBIV4(m,key,fn),note=key=>coverageNoteBIV4(m,key);
+    biKpiV4(values,'Ofrecidas a las colas',value('offered',fmt.num),m.queues+' filas de canal y cola · '+note('offered'));
+    biKpiV4(values,'Atendidas',value('answered',fmt.num),note('answered'));
+    biKpiV4(values,'SLA ponderado',value('sla',fmt.pct),fmt.num(m.slaMet)+' / '+fmt.num(m.slaBase)+' evaluadas · '+note('sla'));
+    biKpiV4(values,'Abandono / ofrecidas',value('abandonPct',fmt.pct),note('abandonPct')+' · solo filas con ambos conteos');
+    biKpiV4(values,'TME',value('waitSeconds',fmt.dur),note('waitSeconds')+' · tWait');
+    biKpiV4(values,'TMO de manejo',value('handleSeconds',fmt.dur),note('handleSeconds')+' · tHandle');
     slaBody.replaceChildren();volBody.replaceChildren();tableBody.replaceChildren();
-    const data=names.filter(([name])=>!channel.value||channel.value===name).map(([name,key])=>({name,key,...metricsBIV4(filtered.filter(r=>r[0]===name))}));
+    const data=names.filter(([name])=>!channel.value||channel.value===name).map(([name,key])=>({name,key,...observedMetricsBIV4(filtered.filter(r=>r[0]===name))}));
     const max=Math.max(1,...data.map(r=>r.offered??0));
     for(const r of data){
-      const item=n('div','bi-channel'),track=n('div','bi-track'),mark=n('i'),status=referenceStatusBIV4(r.sla,biV4Filters[r.key]);
+      const item=n('div','bi-channel'),track=n('div','bi-track'),mark=n('i'),status=r.coverage.sla.known<r.coverage.sla.total?{state:'unknown',gap:null,label:'Cobertura parcial'}:referenceStatusBIV4(r.sla,biV4Filters[r.key]);
       if(Number.isFinite(r.sla)){mark.style.width=Math.max(0,Math.min(100,r.sla))+'%';mark.dataset.state=status.state;track.append(mark)}
       const target=biV4Filters[r.key];if(Number.isFinite(target)&&target>=0&&target<=100){const b=n('b');b.style.left=Math.min(99.7,target)+'%';track.append(b)}
-      const label=n('div','bi-status',fmt.pct(r.sla)+' · '+status.label);label.dataset.state=status.state;label.title=status.gap===null?'Sin base evaluable o referencia válida':status.gap.toFixed(1)+' puntos porcentuales vs referencia';
+      const label=n('div','bi-status',!r.queues&&r.name==='Chat'&&snapshot.coverage?.chat==='verified-empty'?'Sin registros':observedTextBIV4(r,'sla',fmt.pct)+' · '+status.label);label.dataset.state=status.state;label.title=status.gap===null?'Sin base evaluable o referencia válida':status.gap.toFixed(1)+' puntos porcentuales vs referencia';
       item.append(n('strong','',r.name),track,label);slaBody.append(item);
-      const v=n('div','bi-channel'),vt=n('div','bi-track'),bar=n('i');if(Number.isFinite(r.offered)){bar.style.width=100*r.offered/max+'%';vt.append(bar)}v.append(n('strong','',r.name),vt,n('strong','',fmt.num(r.offered)));volBody.append(v);
+      const v=n('div','bi-channel'),vt=n('div','bi-track'),bar=n('i');if(Number.isFinite(r.offered)){bar.style.width=100*r.offered/max+'%';vt.append(bar)}v.append(n('strong','',r.name),vt,n('strong','',!r.queues&&r.name==='Chat'&&snapshot.coverage?.chat==='verified-empty'?'Sin registros':observedTextBIV4(r,'offered',fmt.num)));volBody.append(v);
     }
-    tableBody.append(biTableV4(['Canal','Ofrecidas','Atendidas','Abandono','SLA','Base SLA','TMO'],data.map(r=>[r.name,fmt.num(r.offered),fmt.num(r.answered),fmt.pct(r.abandonPct),fmt.pct(r.sla),fmt.num(r.slaMet)+' / '+fmt.num(r.slaBase),fmt.dur(r.handleSeconds)])));
+    const v=(r,k,fn)=>!r.queues&&r.name==='Chat'&&snapshot.coverage?.chat==='verified-empty'?'Sin registros':observedTextBIV4(r,k,fn);
+    tableBody.append(biTableV4(['Canal','Ofrecidas','Atendidas','Abandono','SLA','Base SLA','TME','ASA','TMO'],data.map(r=>[r.name,v(r,'offered',fmt.num),v(r,'answered',fmt.num),v(r,'abandonPct',fmt.pct),v(r,'sla',fmt.pct),fmt.num(r.slaMet)+' / '+fmt.num(r.slaBase),v(r,'waitSeconds',fmt.dur),v(r,'asaSeconds',fmt.dur),v(r,'handleSeconds',fmt.dur)])),n('p','','* Cobertura parcial: subtotal o promedio de filas observadas, nunca estimación del total. Un semáforo parcial no acredita cumplimiento.'));
   }
   fillSites();dept.addEventListener('change',()=>{biV4Filters.site='';sites.value='';fillSites();draw()});sites.addEventListener('change',draw);channel.addEventListener('change',draw);Object.values(goalInputs).forEach(c=>c.addEventListener('input',draw));draw();
   const insights=deriveOperationalInsightsV3(snapshot),secondary=n('div','card'),grid=n('div','bi-grid');
@@ -446,7 +509,7 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   if(!insights.alerts.length)alert.append(n('p','','No se detectaron advertencias con estas reglas.'));
   for(const a of insights.alerts){const line=n('div','bi-alertline');line.append(n('strong','',a.title),n('p','',a.detail));alert.append(line)}
   alert.append(biBtnV4('Abrir control de información',()=>navigate('Control de información')));section.append(alert);
-  renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
+  renderWhatsappPulseBIV4(section,snapshot);renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
 }
 function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   if(!snapshot?.date||!host||host.querySelector('#adminForm42'))return false;
@@ -455,9 +518,14 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   const old=host.querySelector('#tn-bi-v4'),sim=host.querySelector('#tn-capacity-v4');
   if(!executive)old?.remove();if(!capacity)sim?.remove();
   if(capacity){if(!sim)renderCapacityBIV4(host,snapshot,staff);return true;}
-  if(!executive)return false;
+  if(!executive){
+    const current=String(periodValue).toLowerCase()===new Intl.DateTimeFormat('es-VE',{month:'long',timeZone:'UTC'}).format(new Date(snapshot.date.slice(0,7)+'-01T12:00:00Z')).toLowerCase()||periodValue==='annual';
+    if(page==='Genesys Cloud'&&current){const coverage=host.querySelector('#tn-bi-v4-coverage');if(!coverage){const panel=biNodeV4('section');panel.id='tn-bi-v4-coverage';renderQueueCoverageBIV4(panel,snapshot);host.prepend(panel);}}
+    else host.querySelector('#tn-bi-v4-coverage')?.remove();
+    return false;
+  }
   const scope=String(page).startsWith('Último corte')?'latest':String(periodValue);
   if(old?.dataset.scope===scope)return true;old?.remove();
   renderExecutiveBIV4(host,snapshot,scope,navigate);return true;
 }
-if(typeof module==='object'&&module.exports)Object.assign(module.exports,{departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
+if(typeof module==='object'&&module.exports)Object.assign(module.exports,{observedMetricsBIV4,coverageNoteBIV4,observedTextBIV4,departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
