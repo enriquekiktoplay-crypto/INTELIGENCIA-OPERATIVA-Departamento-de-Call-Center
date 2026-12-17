@@ -762,7 +762,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
-      if (table.closest('#ui1-empty-state,#tn-sla')) return;
+      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-capacity-v4')) return;
       const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
       let wrap = table.parentElement;
       if (!wrap.classList.contains('tablewrap') && !wrap.classList.contains('thorv2-table') && !wrap.classList.contains('ui1-table-scroll')) {wrap = node('div','tablewrap');table.replaceWith(wrap);wrap.append(table);}
@@ -810,7 +810,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
 
   function decorateControls() {
     Array.from(host.querySelectorAll('select,input')).forEach((control, idx) => {
-      if (control.closest('.ui1-table-tools')) return;
+      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-capacity-v4')) return;
       if (!control.id) control.id='ui1-field-'+slug(currentPage)+'-'+idx;
       const label=control.closest('label');if(label){label.htmlFor=control.id;const textLabel=label.cloneNode(true);textLabel.querySelectorAll('select,input,button').forEach(el=>el.remove());const name=textLabel.textContent.trim().replace(/\s+/g,' ');if(name&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby'))control.setAttribute('aria-label',name);const parent=label.parentElement;if(parent&&parent.querySelectorAll('label select,label input').length>1)parent.classList.add('ui1-filters');}
       if (!label && !control.getAttribute('aria-label') && !document.querySelector('label[for="'+control.id+'"]')) control.setAttribute('aria-label',control.getAttribute('placeholder')||'Filtro de '+currentPage);
@@ -1415,7 +1415,9 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage)sectionLinks();
     }
-    if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
+    const biRendered=typeof renderIntelligenceBIV4==='function'&&renderIntelligenceBIV4(snapshot,host,currentPage,periodControl.value,name=>show(name),staff);
+    if(biRendered)host.querySelector('#tn-intelligence-v3')?.remove();
+    else if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
@@ -1425,11 +1427,11 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
-    if(e.target.closest?.('#tn-people'))return;
+    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-capacity-v4'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-capacity-v4'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});

@@ -93,3 +93,371 @@ function renderIntelligenceV3(snapshot,host,page,periodValue,navigate){
   host.prepend(panel);
 }
 if(typeof module==='object'&&module.exports)module.exports={deriveOperationalInsightsV3,renderIntelligenceV3};
+
+
+/* BI v4 — authenticated presentation, derived metrics and in-memory scenarios.
+   No production values, login credentials, or additional network calls. */
+function departmentBIV4(queue){
+  const n=String(queue||'');
+  return /corporativ/i.test(n)?'Soporte Corporativo':/admin/i.test(n)?'Administración':/venta|telemerc/i.test(n)?'Ventas y Telemercadeo':/market/i.test(n)?'Marketing':/soporte/i.test(n)?'Soporte':/falla.*campo/i.test(n)?'Falla de Campo':/instalacion/i.test(n)?'Instalaciones':'Otros';
+}
+function siteBIV4(queue){
+  return departmentBIV4(queue)==='Administración'?String(queue).replace(/^.*?admin[_ ](?:mail[_ ])?/i,'').replace(/_/g,' ').trim().replace(/\s+/g,' ')||'Sin sede identificada':'';
+}
+function selectQueuesBIV4(rows,filters={}){
+  return (Array.isArray(rows)?rows:[]).filter(r=>Array.isArray(r)&&r.length>=14&&(!filters.department||departmentBIV4(r[1])===filters.department)&&(!filters.channel||r[0]===filters.channel)&&(!filters.site||siteBIV4(r[1])===filters.site));
+}
+function metricsBIV4(rows){
+  const valid=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+  const sum=c=>rows.length>0&&rows.every(r=>valid(r[c]))?rows.reduce((a,r)=>a+r[c],0):null;
+  const rate=(a,b)=>valid(a)&&valid(b)&&b>0&&a<=b?a*100/b:null;
+  const offered=sum(2),answered=sum(3),abandoned=sum(4),handled=sum(7),handleMs=sum(8),slaMet=sum(9),slaBase=sum(10);
+  const sla=rows.every(r=>valid(r[9])&&valid(r[10])&&r[9]<=r[10])?rate(slaMet,slaBase):null;
+  return {offered,answered,abandoned,abandonPct:rate(abandoned,offered),handled,handleSeconds:valid(handleMs)&&valid(handled)&&handled>0?handleMs/handled/1000:null,sla,slaMet,slaBase,queues:rows.length};
+}
+function referenceStatusBIV4(value,target){
+  if(!Number.isFinite(value)||!Number.isFinite(target)||value<0||value>100||target<0||target>100)return {state:'unknown',gap:null,label:'N/D'};
+  const gap=value-target;
+  return {state:gap>=0?'good':'below',gap,label:gap>=0?'Cumple referencia':'Por debajo de referencia'};
+}
+function staffingScenarioBIV4(input){
+  const integer=(v,minimum)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=minimum;
+  const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
+  const {clients,staff,additional,reserve,uplift,demand}=input;
+  if(!integer(clients,1)||!integer(staff,1)||!integer(additional,0)||!integer(reserve,0)||!finite(uplift,0,1000)||!Number.isSafeInteger(clients+additional))return null;
+  const growth=additional/clients,pressure=growth*(1+uplift/100),minimum=Math.ceil(staff*pressure),extra=minimum+reserve,projected=staff+extra;
+  if(!Number.isSafeInteger(projected))return null;
+  const addedDemand=integer(demand,0)?Math.round(demand*pressure):null;
+  return {growth,pressure,minimum,extra,projected,staffGrowth:extra/staff,clientsProjected:clients+additional,addedDemand,projectedDemand:addedDemand===null?null:demand+addedDemand,staffRatio:projected/(clients+additional)};
+}
+function demandCalendarBIV4(snapshot,month,metric){
+  const known=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!['thor','message','voice'].includes(metric))return [];
+  const current=snapshot?.date?.slice(0,7),historical=snapshot?.executiveHistory?.[month];
+  const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
+  const count=month===current?Math.min(last,Number(snapshot.date.slice(8))):last;
+  if(!Number.isInteger(count)||count<1)return [];
+  const cuts=snapshot?.equivalentCuts;
+  const live=cuts?.cutoff===snapshot?.date?cuts?.months?.[month.slice(5)]:null;
+  const dayMap=new Map();
+  if(month===current){
+    if(metric==='thor'&&Array.isArray(snapshot?.thor?.days)&&snapshot.thor.days.length===count){
+      snapshot.thor.days.forEach((v,i)=>dayMap.set(month+'-'+String(i+1).padStart(2,'0'),known(v)));
+    }else if(metric!=='thor'&&Array.isArray(live?.days)&&live.from===month+'-01'&&live.to?.slice(0,7)===month){
+      live.days.forEach(d=>dayMap.set(d.date,known(d[metric])));
+    }
+  }else if(Array.isArray(historical?.days)&&historical.from===month+'-01'){
+    historical.days.forEach(d=>{
+      // The older Genesys virtual-agent register is not a DAKSO observation.
+      dayMap.set(d.date,metric==='thor'&&Object.hasOwn(d,'thorGenesys')?null:known(d[metric]));
+    });
+  }
+  return Array.from({length:last},(_,i)=>{
+    const date=month+'-'+String(i+1).padStart(2,'0');
+    return {date,day:i+1,weekday:(new Date(date+'T12:00:00Z').getUTCDay()+6)%7,value:i<count?dayMap.get(date)??null:null,future:i>=count};
+  });
+}
+function matchedDemandBIV4(a,b){
+  const length=Math.min(a.filter(d=>!d.future).length,b.filter(d=>!d.future).length);
+  const rows=Array.from({length},(_,i)=>({day:i+1,left:a[i]?.value??null,right:b[i]?.value??null}));
+  const complete=rows.length>0&&rows.every(r=>Number.isFinite(r.left)&&Number.isFinite(r.right));
+  const totalLeft=complete?rows.reduce((n,r)=>n+r.left,0):null,totalRight=complete?rows.reduce((n,r)=>n+r.right,0):null;
+  return {rows,complete,totalLeft,totalRight,deltaPct:complete&&totalRight>0?(totalLeft-totalRight)*100/totalRight:null};
+}
+const biV4ScenarioMemory={clients:null,staff:null,additional:null,demand:null,reserve:2,uplift:0};
+const biV4Filters={department:'',site:'',channel:'',goalVoice:80,goalMessage:85,goalEmail:85,goalChat:null};
+const biV4Demand={month:'',compare:'',metric:'thor',opened:false};
+function installBIStyleV4(){
+  if(document.getElementById('tn-bi-v4-style'))return;
+  const style=document.createElement('style');style.id='tn-bi-v4-style';
+  style.textContent=String.raw`
+  .ui1-aside{background:linear-gradient(158deg,#0d223c 0%,#142e4b 60%,#10263f 100%)!important;border-right-color:#28415c!important}
+  .ui1-aside .ui1-nav-heading{font-size:10px;letter-spacing:1.05px;color:#a9bdd0;margin-top:17px}
+  .ui1-aside .ui1-nav-group+.ui1-nav-group{padding-top:5px;border-top:1px solid #ffffff10}
+  .ui1-aside nav button{font-size:12.5px;min-height:39px;gap:11px;border-radius:9px}
+  .ui1-aside nav button.active,.ui1-aside nav button[aria-current=page]{background:#214766;color:#fff;border-color:#81bde64d}
+  .ui1-aside nav button.active:before{background:#8bcafa;width:3px}
+  .ui1-aside nav button.active .ui1-icon{color:#a5d7ff;opacity:1}
+  main.ui1-main .ui1-header h2{font-weight:760;font-size:clamp(21px,2.5vw,30px);letter-spacing:-.035em}
+  main.ui1-main #content>.card{border-radius:15px}
+  main.ui1-main #content .kpi strong{font-size:clamp(23px,2.1vw,32px);letter-spacing:-.035em}
+  #tn-bi-v4,#tn-capacity-v4{min-width:0;display:grid;gap:16px;margin:0 0 22px;color:var(--ui1-text);font-variant-numeric:tabular-nums}
+  #tn-bi-v4 .card,#tn-capacity-v4 .card{margin:0;min-width:0;padding:19px;border-radius:14px}
+  #tn-bi-v4 h3,#tn-capacity-v4 h3{font-size:17px;font-weight:730;letter-spacing:-.025em;margin:0 0 5px}
+  #tn-bi-v4 h4,#tn-capacity-v4 h4{font-size:14px;line-height:1.4;margin:0 0 7px;color:var(--ui1-text)}
+  #tn-bi-v4 p,#tn-capacity-v4 p{font-size:12px;line-height:1.6;color:var(--ui1-muted);margin:6px 0 10px}
+  #tn-bi-v4 .bi-hero,#tn-capacity-v4 .bi-hero{padding:23px 25px;border:1px solid #345675;border-radius:16px;background:linear-gradient(115deg,#122b46,#1e4767);color:#fff;display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  #tn-bi-v4 .bi-hero h3,#tn-capacity-v4 .bi-hero h3{color:#fff;font-size:clamp(22px,2.7vw,30px);line-height:1.14;margin:5px 0 9px}
+  #tn-bi-v4 .bi-hero p,#tn-capacity-v4 .bi-hero p{color:#c7dbee;margin:0;font-size:13px}
+  .bi-eyebrow{font-weight:700;font-size:10px;letter-spacing:1.5px;color:#afd7f5;text-transform:uppercase}
+  .bi-stamp{border:1px solid #ffffff35;border-radius:10px;padding:10px 12px;display:grid;gap:4px;min-width:140px}
+  .bi-stamp small{font-size:10px;color:#c7dbee}.bi-stamp strong{font-size:18px}
+  .bi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:11px}
+  .bi-kpi{padding:14px 15px;border:1px solid var(--ui1-border);border-radius:11px;background:var(--ui1-surface);min-width:0;display:grid;gap:6px;border-top:3px solid #6898c1}
+  .bi-kpi small{font-size:11px;color:var(--ui1-muted);line-height:1.45}
+  .bi-kpi strong{font-size:clamp(22px,2.3vw,30px);letter-spacing:-.045em;line-height:1.15;overflow-wrap:anywhere}
+  .bi-filterbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0 14px}
+  .bi-field{display:grid;gap:5px;flex:1;min-width:140px;max-width:100%;font-size:11px;font-weight:650;color:var(--ui1-muted)}
+  .bi-field input,.bi-field select{box-sizing:border-box;width:100%;min-height:39px;padding:8px 10px;background:var(--ui1-surface);border:1px solid var(--ui1-border);border-radius:8px;color:var(--ui1-text);font:inherit;font-size:13px}
+  .bi-btn{border:1px solid var(--ui1-border);border-radius:8px;background:var(--ui1-soft);padding:9px 12px;min-height:38px;color:var(--ui1-text);font:inherit;font-size:12px;cursor:pointer}
+  .bi-btn:hover,.bi-btn:focus-visible{border-color:var(--ui1-accent)}.bi-btn-primary{background:#1b537f;color:#fff;border-color:#1b537f}
+  .bi-btn-primary:hover{background:#17466b;color:#fff}
+  .bi-links{display:flex;gap:8px;flex-wrap:wrap}
+  .bi-two{display:grid;gap:14px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  .bi-two>*{min-width:0}
+  .bi-channel{display:grid;grid-template-columns:minmax(86px,.8fr) minmax(72px,1fr) minmax(105px,.9fr);gap:8px;align-items:center;border-bottom:1px solid var(--ui1-border);padding:10px 0;font-size:12px}
+  .bi-track{position:relative;height:10px;border-radius:4px;background:var(--ui1-soft);overflow:hidden;border:1px solid var(--ui1-border)}
+  .bi-track i{display:block;height:100%;background:#5b95bc;border-radius:3px}
+  .bi-track i[data-state=good]{background:#16835f}.bi-track i[data-state=below]{background:#b76a15}
+  .bi-track b{position:absolute;top:0;bottom:0;width:2px;background:var(--ui1-text)}
+  .bi-status{font-size:10px;font-weight:650;line-height:1.45;color:var(--ui1-muted)}
+  .bi-status[data-state=good]{color:#087453}.bi-status[data-state=below]{color:#92510b}
+  html[data-theme=dark] .bi-status[data-state=good]{color:#7ee7b8}html[data-theme=dark] .bi-status[data-state=below]{color:#ffce87}
+  .bi-detail{border-top:1px solid var(--ui1-border);margin:10px 0 0;padding-top:10px}
+  .bi-detail summary{font-size:12px;font-weight:700;cursor:pointer;line-height:1.5}
+  .bi-tablewrap{overflow:auto;max-width:100%;margin:12px 0}
+  .bi-tablewrap table{width:100%;border-collapse:collapse;font-size:12px}
+  .bi-tablewrap th,.bi-tablewrap td{white-space:nowrap;padding:8px 9px;text-align:right;border-bottom:1px solid var(--ui1-border)}
+  .bi-tablewrap tr>:first-child{text-align:left}
+  .bi-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:10px 0;align-items:stretch}
+  .bi-cal-label{font-size:10px;color:var(--ui1-muted);text-align:center}
+  .bi-cell{min-height:46px;display:grid;align-content:center;gap:3px;justify-items:center;padding:5px 1px;background:var(--ui1-soft);border:1px solid var(--ui1-border);border-radius:6px;min-width:0;font-size:11px;cursor:default}
+  .bi-cell strong{font-size:12px}.bi-cell small{font-size:10px;opacity:.9}
+  .bi-cell[data-level="1"]{background:#e4f1f9;color:#123b59}.bi-cell[data-level="2"]{background:#b8daed;color:#123b59}.bi-cell[data-level="3"]{background:#76b3d7;color:#0b3450}.bi-cell[data-level="4"]{background:#347eae;color:white}.bi-cell[data-level="5"]{background:#195379;color:white}
+  .bi-cell[data-level="none"]{background:transparent;color:var(--ui1-muted);border-style:dashed}
+  .bi-hours{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+  .bi-selected{border:2px solid var(--ui1-accent)!important}
+  .bi-alertline{border-left:3px solid #b68036;background:var(--ui1-soft);padding:9px 12px;margin:6px 0;border-radius:5px;line-height:1.5;font-size:12px}
+  .bi-alertline strong{display:block;font-size:12px}.bi-alertline p{margin:3px 0!important}
+  .bi-compare{display:flex;align-items:flex-end;gap:3px;height:132px;padding:5px 0 0;border-bottom:1px solid var(--ui1-border);overflow:hidden}
+  .bi-daypair{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;height:100%;gap:2px}
+  .bi-daypair span{flex:1;max-width:11px;background:#286f9f;border-radius:2px 2px 0 0;display:block}
+  .bi-daypair span:nth-child(2){background:#94a7bb}
+  .bi-daypair span[data-missing=true]{height:0!important;border-top:2px dotted var(--ui1-muted);background:transparent}
+  .bi-chart-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--ui1-muted);margin:4px 0}
+  .bi-callout{border-left:3px solid #6898c1;padding:10px 12px;background:var(--ui1-soft);font-size:12px;line-height:1.6;border-radius:5px;color:var(--ui1-text)}
+  #tn-intelligence-v3 .iv3-metric{border-radius:11px;border-top:3px solid #6898c1}
+  #tn-intelligence-v3 .iv3-metric strong{font-size:clamp(23px,2.2vw,31px);letter-spacing:-.04em}
+  #tn-intelligence-v3 .iv3-bar i{background:#347eae}
+  @media(max-width:1150px){.bi-two{grid-template-columns:1fr}.bi-hours{grid-template-columns:repeat(8,minmax(0,1fr))}}
+  @media(max-width:600px){#tn-bi-v4 .card,#tn-capacity-v4 .card{padding:13px}.bi-filterbar{gap:7px}.bi-field{min-width:min(130px,100%)}.bi-hours{grid-template-columns:repeat(6,minmax(0,1fr))}.bi-cell{min-height:40px}.bi-cell strong{font-size:10px}.bi-cell small{font-size:9px}.bi-channel{grid-template-columns:78px minmax(40px,1fr) 95px}}
+  @media print{#tn-bi-v4,#tn-capacity-v4{gap:9px}.bi-hero{background:none!important;color:#17283c!important;border-color:#536b80!important}.bi-hero h3,.bi-hero p,.bi-eyebrow,.bi-stamp small{color:#17283c!important}.bi-links,.bi-btn{display:none!important}.bi-grid,.bi-cal,.bi-hours,.bi-channel{break-inside:avoid}.bi-two{display:block}.bi-two>.card{margin:10px 0!important}.bi-cell,.bi-daypair span,.bi-track i{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+  `;
+  document.head.append(style);
+}
+function biNodeV4(tag,cls,text){
+  const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;
+}
+function biFormatsV4(){
+  const num=v=>Number.isFinite(v)?v.toLocaleString('es-VE',{maximumFractionDigits:0}):'N/D';
+  const pct=v=>Number.isFinite(v)?v.toLocaleString('es-VE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'N/D';
+  const dur=v=>{if(!Number.isFinite(v))return 'N/D';const t=Math.round(v);return Math.floor(t/60)+' min '+t%60+' s';};
+  return {num,pct,dur,stamp:v=>typeof v==='string'?v.split('-').reverse().join('/'):'N/D'};
+}
+function biKpiV4(grid,label,value,note){
+  const n=biNodeV4('div','bi-kpi');n.append(biNodeV4('small','',label),biNodeV4('strong','',value),biNodeV4('small','',note));grid.append(n);
+}
+function biFieldV4(parent,label,id,options,value,type='select'){
+  const wrap=biNodeV4('label','bi-field',label),n=biNodeV4(type==='select'?'select':'input');n.id=id;wrap.htmlFor=id;
+  if(type==='select'){for(const [v,name] of options){const opt=biNodeV4('option','',name);opt.value=v;n.append(opt);}}
+  else{n.type=type;n.min='0';n.step='1';n.inputMode='decimal';}
+  n.value=value??'';wrap.append(n);parent.append(wrap);return n;
+}
+function biBtnV4(label,onClick,primary=false){
+  const n=biNodeV4('button','bi-btn'+(primary?' bi-btn-primary':''),label);n.type='button';n.addEventListener('click',onClick);return n;
+}
+function biTableV4(headers,rows){
+  const wrap=biNodeV4('div','bi-tablewrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers[0]+' · detalle');
+  const table=biNodeV4('table'),head=biNodeV4('thead'),tr=biNodeV4('tr'),body=biNodeV4('tbody');
+  headers.forEach(v=>{const th=biNodeV4('th','',v);th.scope='col';tr.append(th)});head.append(tr);
+  rows.forEach(row=>{const r=biNodeV4('tr');row.forEach((v,i)=>{const c=biNodeV4(i?'td':'th','',v??'N/D');if(!i)c.scope='row';r.append(c)});body.append(r)});
+  table.append(head,body);wrap.append(table);return wrap;
+}
+function renderDemandBIV4(parent,snapshot,periodValue){
+  const n=biNodeV4,fmt=biFormatsV4(),detail=n('details','card'),summary=n('summary','','Demanda y comparativa histórica'),wrap=n('div');
+  detail.append(summary,n('p','','Explora el calendario de demanda y compara días equivalentes. Los perfiles por día y hora son independientes; no se presupone un cruce día × hora.'),wrap);parent.append(detail);
+  let initialized=false;
+  function initialize(){
+    if(initialized)return;initialized=true;
+    const current=snapshot.date.slice(0,7),months=Object.keys(snapshot.executiveHistory||{}).filter(v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v));
+    if(!months.includes(current))months.push(current);months.sort().reverse();
+    const monthName=v=>new Intl.DateTimeFormat('es-VE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(v+'-01T12:00:00Z'));
+    const labels=months.map(m=>[m,monthName(m)]),choices=n('div','bi-filterbar'),view=n('div');wrap.append(choices,view);
+    const selected=months.find(m=>monthName(m).split(' de ')[0].toLowerCase()===String(periodValue).toLowerCase());
+    const picker=biFieldV4(choices,'Mes analizado','bi-demand-month',labels,selected||biV4Demand.month||current);
+    if(!picker.value)picker.value=current;
+    const compare=biFieldV4(choices,'Comparar con','bi-demand-compare',[['','Sin comparación'],...labels],biV4Demand.compare||months.find(m=>m<picker.value)||'');
+    const metric=biFieldV4(choices,'Indicador','bi-demand-metric',[['thor','THOR · DAKSO'],['message','Soporte · mensajería ofrecida'],['voice','Soporte · llamadas ofrecidas']],biV4Demand.metric);
+    const reset=biBtnV4('Restablecer',()=>{picker.value=current;compare.value=months.find(m=>m<current)||'';metric.value='thor';draw()});choices.append(reset);
+    function heatCell(day,value,max){
+      const cell=n('div','bi-cell');cell.dataset.level=Number.isFinite(value)?String(Math.max(1,Math.ceil(value/Math.max(max,1)*5))):'none';
+      cell.append(n('small','',day),n('strong','',fmt.num(value)));cell.title=day+' · '+fmt.num(value);return cell;
+    }
+    function draw(){
+      biV4Demand.month=picker.value;biV4Demand.compare=compare.value;biV4Demand.metric=metric.value;
+      view.replaceChildren();
+      const a=demandCalendarBIV4(snapshot,picker.value,metric.value),b=compare.value&&compare.value!==picker.value?demandCalendarBIV4(snapshot,compare.value,metric.value):[];
+      const max=Math.max(1,...a.map(r=>r.value??0),...b.map(r=>r.value??0));
+      const actual=a.filter(r=>!r.future),known=actual.filter(r=>r.value!==null);
+      const grid=n('div','bi-grid');biKpiV4(grid,'Cobertura diaria',known.length+' / '+actual.length,'Días con datos / días del período');
+      const peak=known.slice().sort((x,y)=>y.value-x.value)[0];
+      biKpiV4(grid,'Mayor demanda diaria',fmt.num(peak?.value),peak?fmt.stamp(peak.date):'Sin observaciones');
+      const aggregate=known.length===actual.length&&actual.length?known.reduce((s,r)=>s+r.value,0):null;
+      biKpiV4(grid,'Total del período',fmt.num(aggregate),'N/D si falta algún día');
+      view.append(grid);
+      const split=n('div','bi-two'),calendar=n('div','card'),hours=n('div','card');
+      calendar.append(n('h4','','Calendario de demanda · '+monthName(picker.value)),n('p','','Intensidad relativa a los valores observados. N/D = falta de datos; — = día aún fuera del corte.'));
+      const cal=n('div','bi-cal');
+      for(const label of ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'])cal.append(n('span','bi-cal-label',label));
+      for(let i=0;i<(a[0]?.weekday??0);i++)cal.append(n('span'));
+      for(const day of a){const cell=heatCell(String(day.day),day.value,max);if(day.future){cell.lastChild.textContent='—';cell.title=fmt.stamp(day.date)+' · fuera del corte'}else{cell.title=fmt.stamp(day.date)+' · '+fmt.num(day.value)}cal.append(cell);}
+      calendar.append(cal);
+      hours.append(n('h4','','Perfil horario · THOR'),n('p','','Hora de Venezuela · agregado independiente del último corte operativo.'));
+      const hourly=Array.isArray(snapshot.thor?.hour)?new Map(snapshot.thor.hour):new Map();
+      const hrMax=Math.max(1,...Array.from(hourly.values()).filter(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0));
+      const hr=n('div','bi-hours');
+      for(let i=0;i<24;i++){const key=String(i).padStart(2,'0')+':00',v=hourly.get(key);hr.append(heatCell(key,typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null,hrMax))}
+      hours.append(hr,n('p','','El perfil horario no cambia al elegir un mes anterior ni un indicador de Genesys. No representa un mapa conjunto por día de semana y hora.'));
+      split.append(calendar,hours);view.append(split);
+      if(b.length){
+        const result=matchedDemandBIV4(a,b),comparison=n('div','card');
+        comparison.append(n('h4','','Comparación de días equivalentes · 1 a '+result.rows.length),n('p','',monthName(picker.value)+' (azul) vs '+monthName(compare.value)+' (gris). Solo se calcula una variación total si ambos rangos tienen cobertura completa.'));
+        const stats=n('div','bi-grid');biKpiV4(stats,'Mes seleccionado',fmt.num(result.totalLeft),monthName(picker.value));biKpiV4(stats,'Mes de comparación',fmt.num(result.totalRight),monthName(compare.value));biKpiV4(stats,'Variación',fmt.pct(result.deltaPct),'Días equivalentes');comparison.append(stats);
+        const chart=n('div','bi-compare');chart.setAttribute('aria-label','Barras diarias de los dos meses; valores exactos en la tabla');
+        const peakVal=Math.max(1,...result.rows.flatMap(r=>[r.left??0,r.right??0]));
+        for(const r of result.rows){const pair=n('div','bi-daypair');pair.title='Día '+r.day+' · '+fmt.num(r.left)+' / '+fmt.num(r.right);
+          for(const v of [r.left,r.right]){const bar=n('span');bar.dataset.missing=String(v===null);bar.style.height=v===null?'0%':Math.max(v===0?0:1,100*v/peakVal)+'%';pair.append(bar)}
+          chart.append(pair);
+        }
+        const axis=n('div','bi-chart-axis');axis.append(n('span','','Día 1'),n('span','','Día '+result.rows.length));
+        const exact=n('details','bi-detail');exact.append(n('summary','','Consultar cifras por día'),biTableV4(['Día',monthName(picker.value),monthName(compare.value)],result.rows.map(r=>[r.day,fmt.num(r.left),fmt.num(r.right)])));
+        comparison.append(chart,axis,exact);view.append(comparison);
+      }else if(compare.value===picker.value)view.append(n('p','','Elige dos meses distintos para comparar.'));
+    }
+    [picker,compare,metric].forEach(c=>c.addEventListener('change',draw));draw();
+  }
+  detail.addEventListener('toggle',()=>{biV4Demand.opened=detail.open;if(detail.open)initialize()});if(biV4Demand.opened){detail.open=true;initialize();}
+}
+function renderCapacityBIV4(host,snapshot,staff){
+  const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-capacity-v4';
+  const hero=n('div','bi-hero'),intro=n('div');intro.append(n('div','bi-eyebrow','Planificación de capacidad'),n('h3','','Dimensionamiento de Soporte'),n('p','','Simula crecimiento de clientes, demanda y refuerzo de agentes.'));hero.append(intro);
+  const card=n('div','card');card.append(n('h3','','Simulador de crecimiento'),n('p','','Escenario editable; no altera la plantilla, los datos operativos ni las automatizaciones.'));
+  const form=n('div','bi-filterbar'),results=n('div','bi-grid'),message=n('p');message.setAttribute('aria-live','polite');
+  const roster=Array.isArray(staff?.rows)?staff.rows.filter(r=>Array.isArray(r)&&/^soporte(?: técnico| tecnico)?$/i.test(String(r[1]))&&/^agente$/i.test(String(r[3]))).length:null;
+  const current=snapshot.date.slice(0,7),months=Object.keys(snapshot.executiveHistory||{}).filter(m=>m<current).sort().reverse();
+  const prior=months.map(m=>({month:m,part:snapshot.executiveHistory[m]})).find(r=>[r.part?.support?.voice?.offered,r.part?.support?.message?.offered].every(Number.isSafeInteger));
+  const historyDemand=prior?prior.part.support.voice.offered+prior.part.support.message.offered:null;
+  if(biV4ScenarioMemory.staff===null&&roster>0)biV4ScenarioMemory.staff=roster;
+  if(biV4ScenarioMemory.demand===null&&historyDemand!==null)biV4ScenarioMemory.demand=historyDemand;
+  const fields=[['clients','Clientes activos actuales'],['staff','Agentes operativos actuales'],['additional','Clientes adicionales'],['demand','Demanda mensual de referencia'],['uplift','Incremento de demanda de nuevos clientes (%)'],['reserve','Agentes de refuerzo']];
+  const inputs={};
+  for(const [key,label] of fields){const c=biFieldV4(form,label,'bi-capacity-'+key,[],biV4ScenarioMemory[key],'number');inputs[key]=c;if(key==='clients'||key==='staff')c.min='1';if(key==='uplift')c.step='1';}
+  const info=n('p','',[
+    roster>0?'Referencia disponible: '+fmt.num(roster)+' cuentas de agentes de Soporte en inventario Genesys al '+fmt.stamp(staff.date?.slice(0,10))+'. Confirma personas/FTE efectivos antes de decidir.':'Plantilla efectiva: completar manualmente.',
+    prior?'Demanda sugerida: voz + mensajería de Soporte del cierre '+prior.month+'; correo no incluido. Se puede sustituir por una base oficial.':'Demanda mensual: completar manualmente si se desea proyectar interacciones.',
+    'Cartera: introduce la cifra oficial de clientes activos. Los dos agentes de refuerzo iniciales son una hipótesis editable.'
+  ].join(' '));
+  const explain=n('div','bi-callout');
+  function draw(){
+    for(const [key,c] of Object.entries(inputs)){const value=c.value.trim();biV4ScenarioMemory[key]=value===''?null:Number(value);}
+    results.replaceChildren();const r=staffingScenarioBIV4(biV4ScenarioMemory);
+    if(!r){message.textContent='Ingresa una base positiva de clientes y agentes, los nuevos clientes y los supuestos válidos. La demanda es opcional.';explain.textContent='Fórmula: agentes mínimos = redondeo hacia arriba de agentes actuales × crecimiento de cartera × factor de demanda. Se suma el refuerzo elegido.';return;}
+    message.textContent='Proyección proporcional de planificación; no es una garantía de SLA ni un cálculo de Erlang C.';
+    biKpiV4(results,'Cartera proyectada',fmt.num(r.clientsProjected),'Crecimiento: '+fmt.pct(r.growth*100));
+    biKpiV4(results,'Agentes mínimos','+'+fmt.num(r.minimum),'Crecimiento y presión adicional');
+    biKpiV4(results,'Agentes recomendados','+'+fmt.num(r.extra),'Incluye el refuerzo definido');
+    biKpiV4(results,'Plantilla proyectada',fmt.num(r.projected),'Crecimiento: '+fmt.pct(r.staffGrowth*100));
+    biKpiV4(results,'Interacciones adicionales',fmt.num(r.addedDemand),'Sobre la demanda mensual introducida');
+    biKpiV4(results,'Demanda proyectada',fmt.num(r.projectedDemand),'Interacciones mensuales estimadas');
+    explain.textContent='Justificación: el crecimiento de clientes es '+fmt.pct(r.growth*100)+'. Con la presión adicional elegida, se estima '+fmt.pct(r.pressure*100)+' de demanda incremental. El dimensionamiento proporcional requiere '+fmt.num(r.minimum)+' agentes; con el refuerzo definido, el escenario total es de '+fmt.num(r.extra)+' incorporaciones. Validar disponibilidad por turnos, concurrencia, TMO y ocupación antes de aprobar.';
+  }
+  Object.values(inputs).forEach(c=>c.addEventListener('input',draw));
+  const actions=n('div','bi-links');actions.append(biBtnV4('Restablecer escenario',()=>{Object.assign(biV4ScenarioMemory,{clients:null,staff:roster>0?roster:null,additional:null,demand:historyDemand,reserve:2,uplift:0});for(const [k,c] of Object.entries(inputs))c.value=biV4ScenarioMemory[k]??'';draw()}));
+  card.append(form,info,actions,message,results,explain);section.append(hero,card);host.prepend(section);draw();
+}
+function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
+  const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
+  const hero=n('div','bi-hero'),intro=n('div'),stamp=n('div','bi-stamp');
+  intro.append(n('div','bi-eyebrow','Thundernet · Inteligencia operativa'),n('h3','','Panorama del Contact Center'),n('p','','Decisiones de servicio, demanda y automatización en una vista.'));
+  stamp.append(n('small','','Último corte disponible'),n('strong','',fmt.stamp(snapshot.date)),n('small','',snapshot.loadStatus==='baseline'?'Respaldo · verificar vigencia':'Datos de cierre · hora Venezuela'));hero.append(intro,stamp);section.append(hero);
+  const nav=n('div','bi-links');for(const [label,target] of [['Operación por cola','Genesys Cloud'],['SLA por departamento','Departamentos'],['THOR y automatización','Thor y Dakso'],['Reincidencias','Reincidencias de soporte'],['Dimensionar personal','Personal']])nav.append(biBtnV4(label,()=>navigate(target),target==='Personal'));
+  section.append(nav);
+  const current=snapshot.date.slice(0,7),month=new Intl.DateTimeFormat('es-VE',{month:'long',timeZone:'UTC'}).format(new Date(current+'-01T12:00:00Z')).toLowerCase();
+  const isCurrent=periodValue==='annual'||String(periodValue).toLowerCase()===month||periodValue==='latest';
+  if(!isCurrent){
+    section.append(n('div','bi-callout','Estás consultando un mes histórico. Los indicadores del último cierre no sustituyen los del período seleccionado. Usa la comparación diaria y las métricas históricas existentes.'));
+    renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);return;
+  }
+  const overview=n('div','card');overview.append(n('h3','','Servicio humano · corte mensual'),n('p','','Del '+fmt.stamp(current+'-01')+' al '+fmt.stamp(snapshot.date)+'. Los filtros de esta tarjeta no modifican las otras secciones ni el selector global.'));
+  const rows=Array.isArray(snapshot.q)?snapshot.q:[],areas=[...new Set(rows.map(r=>departmentBIV4(r[1])))].sort((a,b)=>a.localeCompare(b,'es')),filters=n('div','bi-filterbar');
+  const dept=biFieldV4(filters,'Departamento','bi-executive-dept',[['','Todos los departamentos'],...areas.map(a=>[a,a])],biV4Filters.department);
+  const sites=biFieldV4(filters,'Sede de administración','bi-executive-site',[['','Todas las sedes']],biV4Filters.site);
+  const channel=biFieldV4(filters,'Canal','bi-executive-channel',[['','Todos los canales'],...['Voz','Mensajería','Correo','Chat'].map(a=>[a,a])],biV4Filters.channel);
+  filters.append(biBtnV4('Limpiar filtros',()=>{dept.value=channel.value='';fillSites();draw()}));
+  const values=n('div','bi-grid'),split=n('div','bi-two'),sla=n('div','card'),volume=n('div','card');
+  const goals=n('details','bi-detail'),goalFields=n('div','bi-filterbar');goals.append(n('summary','','Editar metas de referencia del semáforo'),n('p','','Referencias de planificación editables. No sustituyen las metas configuradas de cada cola en Genesys. Deja en blanco una meta no aplicable.'),goalFields);
+  const names=[['Voz','goalVoice'],['Mensajería','goalMessage'],['Correo','goalEmail'],['Chat','goalChat']],goalInputs={};
+  for(const [name,key] of names){const g=biFieldV4(goalFields,name,'bi-ref-'+key,[],biV4Filters[key],'number');g.max='100';goalInputs[key]=g;}
+  const slaBody=n('div'),volBody=n('div');
+  sla.append(n('h4','','Nivel de servicio por canal'),n('p','','SLA ponderado por base evaluable de las colas filtradas.'),slaBody,goals);
+  volume.append(n('h4','','Demanda ofrecida por canal'),n('p','','Participación relativa entre canales del ámbito seleccionado.'),volBody);
+  split.append(sla,volume);
+  const table=n('details','bi-detail'),tableBody=n('div');table.append(n('summary','','Ver bases, tiempos y tasas exactas'),tableBody);
+  overview.append(filters,values,split,table);section.append(overview);
+  function fillSites(){
+    const saved=sites.value||biV4Filters.site;sites.replaceChildren();
+    const options=dept.value==='Administración'?[...new Set(rows.filter(r=>departmentBIV4(r[1])==='Administración').map(r=>siteBIV4(r[1])))].sort((a,b)=>a.localeCompare(b,'es')):[];
+    for(const v of ['',...options]){const opt=n('option','',v||'Todas las sedes');opt.value=v;sites.append(opt);}
+    sites.disabled=dept.value!=='Administración';sites.value=options.includes(saved)?saved:'';
+  }
+  function draw(){
+    Object.assign(biV4Filters,{department:dept.value,site:sites.value,channel:channel.value});
+    for(const [key,input] of Object.entries(goalInputs)){const v=input.value.trim();biV4Filters[key]=v===''?null:Number(v);}
+    const filtered=selectQueuesBIV4(rows,biV4Filters),m=metricsBIV4(filtered);
+    values.replaceChildren();
+    biKpiV4(values,'Ofrecidas a las colas',fmt.num(m.offered),m.queues+' filas de canal y cola');
+    biKpiV4(values,'Atendidas',fmt.num(m.answered),'Tramos contestados de Genesys');
+    biKpiV4(values,'SLA ponderado',fmt.pct(m.sla),fmt.num(m.slaMet)+' / '+fmt.num(m.slaBase)+' evaluadas');
+    biKpiV4(values,'Abandono / ofrecidas',fmt.pct(m.abandonPct),fmt.num(m.abandoned)+' abandonos · N/D si faltan métricas');
+    biKpiV4(values,'TMO de manejo',fmt.dur(m.handleSeconds),'Suma de manejo / tramos manejados');
+    slaBody.replaceChildren();volBody.replaceChildren();tableBody.replaceChildren();
+    const data=names.filter(([name])=>!channel.value||channel.value===name).map(([name,key])=>({name,key,...metricsBIV4(filtered.filter(r=>r[0]===name))}));
+    const max=Math.max(1,...data.map(r=>r.offered??0));
+    for(const r of data){
+      const item=n('div','bi-channel'),track=n('div','bi-track'),mark=n('i'),status=referenceStatusBIV4(r.sla,biV4Filters[r.key]);
+      if(Number.isFinite(r.sla)){mark.style.width=Math.max(0,Math.min(100,r.sla))+'%';mark.dataset.state=status.state;track.append(mark)}
+      const target=biV4Filters[r.key];if(Number.isFinite(target)&&target>=0&&target<=100){const b=n('b');b.style.left=Math.min(99.7,target)+'%';track.append(b)}
+      const label=n('div','bi-status',fmt.pct(r.sla)+' · '+status.label);label.dataset.state=status.state;label.title=status.gap===null?'Sin base evaluable o referencia válida':status.gap.toFixed(1)+' puntos porcentuales vs referencia';
+      item.append(n('strong','',r.name),track,label);slaBody.append(item);
+      const v=n('div','bi-channel'),vt=n('div','bi-track'),bar=n('i');if(Number.isFinite(r.offered)){bar.style.width=100*r.offered/max+'%';vt.append(bar)}v.append(n('strong','',r.name),vt,n('strong','',fmt.num(r.offered)));volBody.append(v);
+    }
+    tableBody.append(biTableV4(['Canal','Ofrecidas','Atendidas','Abandono','SLA','Base SLA','TMO'],data.map(r=>[r.name,fmt.num(r.offered),fmt.num(r.answered),fmt.pct(r.abandonPct),fmt.pct(r.sla),fmt.num(r.slaMet)+' / '+fmt.num(r.slaBase),fmt.dur(r.handleSeconds)])));
+  }
+  fillSites();dept.addEventListener('change',()=>{biV4Filters.site='';sites.value='';fillSites();draw()});sites.addEventListener('change',draw);channel.addEventListener('change',draw);Object.values(goalInputs).forEach(c=>c.addEventListener('input',draw));draw();
+  const insights=deriveOperationalInsightsV3(snapshot),secondary=n('div','card'),grid=n('div','bi-grid');
+  secondary.append(n('h3','','Automatización y experiencia del cliente'),n('p','','Indicadores independientes de THOR y del Excel de reincidencias; no dependen del filtro de colas. No se suman como clientes únicos.'));
+  biKpiV4(grid,'Conversaciones THOR',fmt.num(insights.thor.total),'Volumen reportado por DAKSO');
+  biKpiV4(grid,'Autogestión',fmt.pct(insights.thor.rate),'Tasa informada por DAKSO');
+  biKpiV4(grid,'Resolución confirmada',fmt.pct(insights.thor.confirmed),'Denominador: desenlaces de decisión conocidos');
+  biKpiV4(grid,'Transferidas',fmt.num(insights.thor.transferred),'No son clientes únicos');
+  biKpiV4(grid,'Reincidencias del mes',fmt.num(insights.repeat?.total),'Excel al '+fmt.stamp(insights.repeat?.date));
+  biKpiV4(grid,'Reincidencias abiertas',fmt.num(insights.repeat?.open),'Sin estado: '+fmt.num(insights.repeat?.unknown));secondary.append(grid);section.append(secondary);
+  const alert=n('div','card');alert.append(n('h3','','Control de calidad de datos'),n('p','','Advertencias basadas en la cobertura de las fuentes, no en juicios sobre los agentes.'));
+  if(!insights.alerts.length)alert.append(n('p','','No se detectaron advertencias con estas reglas.'));
+  for(const a of insights.alerts){const line=n('div','bi-alertline');line.append(n('strong','',a.title),n('p','',a.detail));alert.append(line)}
+  alert.append(biBtnV4('Abrir control de información',()=>navigate('Control de información')));section.append(alert);
+  renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
+}
+function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
+  if(!snapshot?.date||!host||host.querySelector('#adminForm42'))return false;
+  installBIStyleV4();
+  const executive=page==='Dirección ejecutiva'||String(page).startsWith('Último corte'),capacity=page==='Personal'||page==='Personal de Soporte';
+  const old=host.querySelector('#tn-bi-v4'),sim=host.querySelector('#tn-capacity-v4');
+  if(!executive)old?.remove();if(!capacity)sim?.remove();
+  if(capacity){if(!sim)renderCapacityBIV4(host,snapshot,staff);return true;}
+  if(!executive)return false;
+  const scope=String(page).startsWith('Último corte')?'latest':String(periodValue);
+  if(old?.dataset.scope===scope)return true;old?.remove();
+  renderExecutiveBIV4(host,snapshot,scope,navigate);return true;
+}
+if(typeof module==='object'&&module.exports)Object.assign(module.exports,{departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
