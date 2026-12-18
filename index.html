@@ -452,7 +452,7 @@ async function patchDec49(html,key){const raw=await crypto.subtle.decrypt({name:
  const startState65=code.indexOf(' function states(){');
  const endState65=code.indexOf(' function executive(){',startState65);
  if(startState65<0||endState65<0)throw Error('Anclas de estados no encontradas');
- const selectJS65=" let stateDay65='Promedio diario por agente',agent65='Todos'; window.decAgent65=v=>{agent65=v;show(currentPage)}; window.decDay65=v=>{stateDay65=v;show(currentPage)};\n";
+ const selectJS65=" let stateDay65='Promedio diario por agente',agent65='Todos',inspect65=''; window.decInspect65=v=>{inspect65=v;show(currentPage)}; window.decAgent65=v=>{agent65=v;show(currentPage)}; window.decDay65=v=>{stateDay65=v;show(currentPage)};\n";
  const dataJS65=' const dayPresence65='+JSON.stringify(dailyPresence65).replace(/</g,'\\u003c')+';\n';
  const result65=code.slice(0,startState65)+dataJS65+selectJS65+`function states(){
  const available=dayPresence65&&Array.isArray(dayPresence65.days)?dayPresence65.days:[];
@@ -555,7 +555,65 @@ async function patchDec49(html,key){const raw=await crypto.subtle.decrypt({name:
  const columns=day?["Agente","Departamento","Tiempo del día"]:["Agente","Departamento","Promedio diario","Días con datos"];
  const rows=ranked.map(r=>[escA(r.label),escA(r.dept),clock(r.ms),...(day?[]:[r.count])]);
  const ranking=stateOptions.length?'<div class="grid">'+select("Estado",stateOptions,st,"dec49st")+'</div>'+table(columns,rows):note("Sin registros para este filtro.");
- return card("Estados · "+title,filter+k(metrics)+plot("P")+note(explanation+" "+source))
+
+ function individualSummary65(observations){
+  const norm=n=>String(n??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const p=new Map(),r=new Map();
+  let presenceDays=0,routingDays=0;
+  for(const o of observations){
+    if(o.P.size)presenceDays++;
+    if(o.R.size)routingDays++;
+    for(const [kind,target] of [["P",p],["R",r]])for(const [name,ms] of o[kind]){
+      if(!Number.isFinite(ms)||ms<0)continue;
+      const key=norm(name);target.set(key,(target.get(key)||0)+ms);
+    }
+  }
+  const value=(m,aliases)=>aliases.map(norm).reduce((s,k)=>s+(m.get(k)||0),0);
+  const connected=presenceDays?[...p].filter(([k])=>!["desconectado","offline"].includes(k)).reduce((s,[,ms])=>s+ms,0):null;
+  const pv=(...names)=>presenceDays?value(p,names):null;
+  const rv=(...names)=>routingDays?value(r,names):null;
+  const on=pv("En la cola","En cola","ON_QUEUE");
+  const interacting=rv("Interactuando","INTERACTING");
+  const idle=rv("En espera","Inactivo","IDLE");
+  const noResponse=rv("No responde","Sin respuesta","NOT_RESPONDING");
+  const communicating=rv("Comunicando","COMMUNICATING");
+  const routingTotal=routingDays?interacting+idle+noResponse+communicating:null;
+  const pct=(ms,total)=>Number.isFinite(ms)&&Number.isFinite(total)&&total>0?100*ms/total:null;
+  const outside=connected!==null&&on!==null?connected-on:null;
+  const cards=[
+    ["En cola",on,pct(on,connected),"#42b6c2",true],
+    ["Fuera de cola conectado",outside,pct(outside,connected),"#c9dfef",true],
+    ["Disponible",pv("Disponible","AVAILABLE"),pct(pv("Disponible","AVAILABLE"),connected),"#78badc",true],
+    ["Interactuando",interacting,pct(interacting,routingTotal),"#65b1db",true],
+    ["Inactivo",idle,pct(idle,routingTotal),"#9ccce4",true],
+    ["Sin respuesta",noResponse,pct(noResponse,routingTotal),"#df9bad",true],
+    ["Ocupado",pv("Ocupado","BUSY"),pct(pv("Ocupado","BUSY"),connected),"#eda25e",false],
+    ["Baño",pv("Baño"),pct(pv("Baño"),connected),"#ef929c",false],
+    ["Descanso",pv("Descanso","BREAK"),pct(pv("Descanso","BREAK"),connected),"#f1ce79",false],
+    ["Comida",pv("Comida","MEAL"),pct(pv("Comida","MEAL"),connected),"#bcacec",false]
+  ];
+  if(communicating>0)cards.push(["Comunicando",communicating,pct(communicating,routingTotal),"#9ecde4",true]);
+  return {presenceDays,routingDays,connected,routingTotal,cards};
+}
+ const inspectionUsers=all.slice().sort((a,b)=>a.label.localeCompare(b.label,"es"));
+ const inspected=inspectionUsers.find(u=>u.label===inspect65)||inspectionUsers.find(u=>u.observations.some(o=>o.P.size))||inspectionUsers[0];
+ let individualPanel="";
+ if(inspected){
+   inspect65=inspected.label;
+   const iv=individualSummary65(inspected.observations);
+   const fmtPct=number=>number===null?"N/D":number.toLocaleString("es-VE",{minimumFractionDigits:1,maximumFractionDigits:1})+" %";
+   const fmtTime=ms=>ms===null?"N/D":clock(ms);
+   const tile=(entry)=>{
+     const [label,ms,ratio,color,percentageFirst]=entry;
+     const primary=percentageFirst?fmtPct(ratio):fmtTime(ms);
+     const secondary=percentageFirst?fmtTime(ms):fmtPct(ratio);
+     return '<div style="border:1px solid #7890a14d;border-radius:8px;padding:11px;min-width:0;background:#101d3018"><div style="font-size:.78rem;opacity:.85;margin-bottom:6px">'+escA(label)+'</div><div style="font-weight:750;font-size:1.15rem;color:'+color+'">'+escA(primary)+'</div><div style="font-size:.76rem;margin-top:5px;opacity:.9">'+escA(secondary)+'</div></div>';
+   };
+   const context=inspected.label+" · "+inspected.dept+" · "+iv.presenceDays+" de "+selected.length+" días con presencia válida · "+(day?day.date:"01/12 al "+d.date.slice(8)+"/12/2026")+" · acumulados por fecha";
+   const body='<div id="individual-state65" style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px"><span style="font-size:.82rem;opacity:.9">'+escA(context)+'</span><div style="min-width:min(230px,100%)">'+select("Agente para inspección",inspectionUsers.map(u=>u.label),inspect65,"decInspect65")+'</div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px">'+iv.cards.map(tile).join("")+'</div>'+note("Presencia: porcentajes sobre el tiempo conectado (excluye Desconectado). Enrutamiento: porcentajes sobre Interactuando, Inactivo, Sin respuesta y Comunicando; "+iv.routingDays+" días con datos válidos. Son dimensiones independientes; no equivalen a jornada laboral. N/D indica ausencia de datos válidos.");
+   individualPanel=card("Vista individual · distribución temporal de estados",body);
+ }else individualPanel=card("Vista individual · distribución temporal de estados",note("No hay agentes para la selección actual."));
+ return card("Estados · "+title,filter+k(metrics)+plot("P")+note(explanation+" "+source))+individualPanel
     +card("Enrutamiento · "+title,plot("R")+note(routingNote))
     +card("Detalle por agente · "+(day?day.date.slice(8)+"/12/2026":"Promedio diario"),ranking)+(stateOptions.length?matrix:"");
 }
