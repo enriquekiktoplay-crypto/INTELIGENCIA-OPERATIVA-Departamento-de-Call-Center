@@ -60,6 +60,14 @@ async function main(){
     // Publish only after every file is present and verified. Never mutate actual in place.
     try {await fsp.rename(stage,finalDir);createdStage=false;}
     catch(err){if(err.code!=='EEXIST'&&err.code!=='ENOTEMPTY')throw err;
+      // An existing release must also be validated; never trust cached files blindly.
+      for(const e of entries){
+        const dest=path.join(finalDir,e.path);
+        const stat=await fsp.lstat(dest);
+        if(!stat.isFile()||stat.isSymbolicLink())die('Existing release has an unsafe file: '+e.path);
+        const actualHash=crypto.createHash('sha256').update(await fsp.readFile(dest)).digest('hex');
+        if(actualHash!==e.sha256)die('Existing release checksum mismatch: '+e.path);
+      }
       await fsp.rm(stage,{recursive:true,force:true});createdStage=false;}
     const existing=await fsp.lstat(actual).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));
     if(existing&&!existing.isSymbolicLink())die('actual must be a symlink: migrate the existing directory in a controlled maintenance window');
