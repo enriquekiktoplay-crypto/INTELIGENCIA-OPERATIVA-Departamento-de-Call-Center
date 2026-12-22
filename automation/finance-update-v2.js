@@ -60,11 +60,11 @@ function installFinancialUpdateV2(revisionData) {
       if (title==='Meta directo · estimación'||title==='Meta · estimación base desde octubre') el.remove();
     }
     const current=name==='Gestión financiera'
-      ?invoicePanel()+costReference(month)
+      ?invoicePanel()+costReference(novemberSelected?'2026-11':month)
       :card('WhatsApp · conciliación de noviembre',note('La estimación anterior de Meta para noviembre quedó sustituida por una factura conciliada. El importe aplicado y su desglose están en Gestión financiera, con el acceso de administrador habitual. El simulador conserva estimaciones de referencia y no se utiliza como total facturado.'));
     if(esmtValid && name==='Gestión financiera'){
       const style='<style>.esmt-november-ledger-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding:14px 10px;border-top:1px solid #72899b55;font-size:.86rem}.esmt-november-ledger-row>span:first-child{font-weight:700}.esmt-ledger-note{font-size:.76rem;opacity:.75}.esmt-november-ledger-row strong{font-variant-numeric:tabular-nums;white-space:nowrap}@media(max-width:680px){.esmt-november-ledger-row{align-items:flex-start;flex-direction:column;gap:5px}}</style>';
-      out=style+out;
+      holder.insertAdjacentHTML('afterbegin',style);
     }
     return '<section id="finance-reconciled-v2"'+(name==='Gestión financiera'?' data-invoice="'+safe(invoice.number)+'"':'')+'>'+current+'</section>'+holder.innerHTML;
   };
