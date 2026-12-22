@@ -1396,6 +1396,63 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     }
   }
 
+  // Genesys Cloud: organize existing report cards without rebuilding charts or data.
+  // Moving DOM nodes preserves their original filters, event listeners and calculations.
+  function organizeGenesysCloud() {
+    if(currentPage!=='Genesys Cloud')return;
+    if(host.querySelector('#adminForm42'))return;
+    if(host.querySelector(':scope > #gc1-layout'))return;
+    const cards=Array.from(host.children).filter(el=>el.classList?.contains('card') && !el.id?.startsWith('tn-bi-'));
+    if(cards.length<3)return;
+    const groups=[
+      {id:'gc1-overview',title:'01 · Indicadores principales',description:'Volumen, atención, abandono, tiempos y nivel de servicio.',items:[]},
+      {id:'gc1-channels',title:'02 · Análisis por canal',description:'Compara llamadas, mensajería y correo según la cobertura disponible.',items:[]},
+      {id:'gc1-departments',title:'03 · Departamentos y sedes',description:'Demanda y atención por departamento; conserva filtros de sede.',items:[]},
+      {id:'gc1-queues',title:'04 · Detalle por cola',description:'Consulta operativa de las colas y sus indicadores.',items:[]},
+      {id:'gc1-others',title:'05 · Información complementaria',description:'Otras referencias conservadas sin modificar sus cálculos.',items:[]}
+    ];
+    const groupFor=heading=>{
+      const name=String(heading||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      if(/rendimiento de colas|indicadores generales|resumen de colas/.test(name))return 0;
+      if(/comparacion por canal|analisis por canal/.test(name))return 1;
+      if(/departamento|sede/.test(name))return 2;
+      if(/detalle por cola|ranking de colas|cola individual/.test(name))return 3;
+      return 4;
+    };
+    for(const card of cards){
+      const label=card.querySelector(':scope > h3,:scope > h2')?.textContent||'';
+      groups[groupFor(label)].items.push(card);
+    }
+    const layout=node('div','gc1-layout');layout.id='gc1-layout';
+    const intro=node('header','gc1-intro');
+    intro.append(node('p','gc1-kicker','OPERACIÓN · GENESYS CLOUD'),node('h2','','Rendimiento y calidad de atención'),
+      node('p','','Consulta los resultados por canal, departamento y cola. El período se controla desde el selector general.'));
+    const navigation=node('nav','gc1-links');navigation.setAttribute('aria-label','Navegación de Genesys Cloud');
+    for(const g of groups){
+      if(!g.items.length)continue;
+      const link=node('a','gc1-link',g.title.slice(5));link.href='#'+g.id;
+      navigation.append(link);
+    }
+    layout.append(intro,navigation);
+    for(const group of groups){
+      if(!group.items.length)continue;
+      const section=node('section','gc1-section');section.id=group.id;
+      const heading=node('div','gc1-section-head');
+      heading.append(node('h3','',group.title),node('p','',group.description));
+      section.append(heading,...group.items);
+      layout.append(section);
+    }
+    // Do not touch auxiliary BI/coverage panels, source data or the report controls.
+    // Place the grouped report near its original position.
+    const next=Array.from(host.children).find(el=>el.classList?.contains('card'));
+    if(next)host.insertBefore(layout,next);
+    else host.append(layout);
+  }
+  const gc1Style=document.createElement('style');
+  gc1Style.id='gc1-layout-style';
+  gc1Style.textContent='#gc1-layout{display:flex;flex-direction:column;gap:20px;min-width:0;margin:14px 0 24px}#gc1-layout .gc1-intro{padding:20px 22px;border-radius:14px;border:1px solid #72899b55;background:linear-gradient(125deg,rgba(35,119,134,.10),transparent)}#gc1-layout .gc1-kicker{font-size:.68rem;letter-spacing:.12em;font-weight:750;color:var(--teal,#237786);margin:0 0 7px}#gc1-layout .gc1-intro h2{font-size:clamp(1.2rem,2.5vw,1.75rem);margin:0 0 8px}#gc1-layout .gc1-intro>p:last-child{font-size:.84rem;line-height:1.55;margin:0;opacity:.85}#gc1-layout .gc1-links{display:flex;gap:8px;flex-wrap:wrap}#gc1-layout .gc1-link{border:1px solid #72899b66;border-radius:999px;padding:9px 13px;font-size:.82rem;font-weight:650;text-decoration:none;color:inherit}#gc1-layout .gc1-link:hover,#gc1-layout .gc1-link:focus-visible{border-color:var(--teal,#237786);outline-offset:2px}#gc1-layout .gc1-section{display:flex;flex-direction:column;gap:12px;min-width:0;scroll-margin-top:25px}#gc1-layout .gc1-section-head{border-bottom:1px solid #72899b55;padding:0 2px 10px}#gc1-layout .gc1-section-head h3{font-size:1.04rem;margin:0 0 4px}#gc1-layout .gc1-section-head p{font-size:.8rem;line-height:1.5;margin:0;opacity:.76}#gc1-layout .gc1-section>.card{margin:0;min-width:0}#gc1-layout .gc1-section .tablewrap{max-width:100%;overflow-x:auto}#gc1-layout .gc1-section .grid{gap:12px}@media(max-width:620px){#gc1-layout .gc1-intro{padding:16px}#gc1-layout .gc1-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#gc1-layout .gc1-link{font-size:.76rem;padding:9px;text-align:center}}';
+  document.head.append(gc1Style);
+
   function refresh() {
     integrateStateFilters();
     scheduled=false;
@@ -1429,6 +1486,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     }
     if(biRendered)host.querySelector('#tn-intelligence-v3')?.remove();
     else if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
+    organizeGenesysCloud();
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
