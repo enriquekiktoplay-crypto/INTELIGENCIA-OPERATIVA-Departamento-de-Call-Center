@@ -248,10 +248,49 @@ function installDashboardUpdateV2(snapshot, revisionData) {
 
   function detailedView() {
     const rows=chosenRows();
-    const title=selectedPeriod()==='annual'?'THOR · desenlaces reclasificados disponibles':'THOR · '+selectedPeriod()+' 2026';
-    if(!rows.length)return '<div id="thorv2-view">'+box(title,info(scopeText(rows)))+'</div>';
-    const monthly=rows.length>1?box('Desenlaces por mes',dataTable(['Mes','Confirmadas','Sin confirmar','Sin necesidad','Transferidas','Fallidas','Abandonos','Total desenlaces','Tasa confirmada','Tasa DAKSO'],rows.map(r=>[r.label,...fields.map(([key])=>fmt(r.outcomes[key])),pct(r.outcomes.confirmedRatePct),pct(r.outcomes.autoResolutionPct)]))):'';
-    return '<div id="thorv2-view" data-period="'+esc(selectedPeriod())+'">'+box(title,info(scopeText(rows))+summaryCards(rows,false)+rateDetail(rows))+operationalDetails()+box('Distribución de desenlaces',outcomeBars(rows))+monthly+box('Trazabilidad de la reclasificación',comparisons(rows)+sourceDetails(rows))+'</div>';
+    const periodName=selectedPeriod()==='annual'?'Períodos disponibles':selectedPeriod()+' 2026';
+    const title='THOR y DAKSO · '+periodName;
+    const intro='<header class="thorv2-page-head"><p class="thorv2-eyebrow">INTELIGENCIA OPERATIVA · AGENTE VIRTUAL</p>'+
+      '<h2>'+esc(title)+'</h2>'+info(scopeText(rows))+
+      '<p class="thorv2-principle">Las conversaciones, los desenlaces y las transferencias tienen bases de medición distintas. No representan clientes únicos ni se suman entre fuentes.</p></header>';
+    if(!rows.length)return '<div id="thorv2-view" class="thorv2-organized">'+intro+box('Datos del período',info('No se cuenta con indicadores verificados para la selección. Se conserva N/D, sin imputar ceros.'))+'</div>';
+    const totals=combined(rows),o=totals.outcomes||{},v=totals.volume||{};
+    const overview=grid([
+      metric('Conversaciones de producción',fmt(v.productionConversations),'Volumen sin pruebas'),
+      metric('Resoluciones confirmadas',fmt(o.resolvedConfirmed),'Desenlace confirmado','thorv2-confirmed'),
+      metric('Tasa confirmada',pct(o.confirmedRatePct),'Confirmadas / base de decisiones','thorv2-confirmed'),
+      metric('Transferencias',fmt(o.transferred),'Derivadas a atención humana')
+    ]);
+    const nav='<nav class="thorv2-jump" aria-label="Apartados de THOR">'+
+      '<a href="#thorv2-results">Desenlaces</a>'+
+      '<a href="#thorv2-more">Indicadores</a>'+
+      '<a href="#thorv2-evidence">Fuentes y calidad</a>'+
+      '</nav>';
+    const monthly=rows.length>1?'<details class="thorv2-expand"><summary>Evolución mensual · comparar desenlaces</summary>'+
+      dataTable(['Mes','Confirmadas','Sin confirmar','Sin necesidad','Transferidas','Fallidas','Abandonos','Total desenlaces','Tasa confirmada','Tasa DAKSO'],
+      rows.map(r=>[r.label,...fields.map(([key])=>fmt(r.outcomes[key])),pct(r.outcomes.confirmedRatePct),pct(r.outcomes.autoResolutionPct)]))+
+      '</details>':'';
+    const ops=operationalDetails();
+    return '<div id="thorv2-view" class="thorv2-organized" data-period="'+esc(selectedPeriod())+'">'+
+      intro+nav+
+      '<section class="thorv2-block" aria-label="Resumen de resultados">'+
+      '<div class="thorv2-section-title"><h3>01 · Resumen ejecutivo</h3><p>Indicadores principales del período seleccionado</p></div>'+
+      overview+'</section>'+
+      '<section class="thorv2-block" id="thorv2-results">'+
+      '<div class="thorv2-section-title"><h3>02 · ¿Qué pasó con las conversaciones?</h3><p>Distribución por tipo de desenlace</p></div>'+
+      box('Desenlaces registrados',outcomeBars(rows))+
+      '</section>'+
+      '<section class="thorv2-block" id="thorv2-more">'+
+      '<div class="thorv2-section-title"><h3>03 · Análisis detallado</h3><p>Consulta el desglose solo cuando lo necesites</p></div>'+
+      '<details class="thorv2-expand"><summary>Todos los indicadores y tasas</summary>'+summaryCards(rows,false)+rateDetail(rows)+'</details>'+
+      monthly+
+      (ops?'<details class="thorv2-expand"><summary>Actividad operativa · horarios, ciudades y motivos</summary>'+ops+'</details>':'')+
+      '</section>'+
+      '<section class="thorv2-block" id="thorv2-evidence">'+
+      '<div class="thorv2-section-title"><h3>04 · Fuentes y confiabilidad</h3><p>Cobertura, metodología y trazabilidad sin alterar las cifras originales</p></div>'+
+      '<details class="thorv2-expand"><summary>Reclasificación y captura anterior</summary>'+comparisons(rows)+'</details>'+
+      '<details class="thorv2-expand"><summary>Origen de los datos y cobertura</summary>'+sourceDetails(rows)+'</details>'+
+      '</section></div>';
   }
 
   function executiveView() {
@@ -345,6 +384,11 @@ function installDashboardUpdateV2(snapshot, revisionData) {
   const layoutStyle=document.createElement('style');layoutStyle.id='dashboard-update-v2-layout-style';
   layoutStyle.textContent='#thorv2-executive>.thorv2-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#thorv2-executive .thorv2-open-detail{margin-top:14px;cursor:pointer}#thorv2-executive .thorv2-executive-detail{margin-top:16px}#thorv2-history-disclosure{margin-top:20px}#thorv2-history-disclosure>summary{cursor:pointer;font-size:1rem;font-weight:650;line-height:1.5;list-style-position:inside}#thorv2-history-disclosure[open]>summary{margin-bottom:12px}.thorv2-empty{padding:18px 0;min-height:100px}.thorv2-empty>strong{font-size:1.25rem;color:var(--muted,#63748a)}#thorv2-view summary:focus-visible,#thorv2-executive summary:focus-visible,#thorv2-history-disclosure>summary:focus-visible,#thorv2-open-detail:focus-visible{outline:3px solid var(--teal,#237786);outline-offset:4px;border-radius:4px}@media(max-width:1100px){#thorv2-executive>.thorv2-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:440px){#thorv2-executive>.thorv2-grid{grid-template-columns:1fr}}';
   document.head.append(layoutStyle);
+  const tidyStyle=document.createElement('style');
+  tidyStyle.id='thorv2-organized-style';
+  tidyStyle.textContent='#thorv2-view.thorv2-organized{display:flex;flex-direction:column;gap:22px;min-width:0}#thorv2-view .thorv2-page-head{padding:22px 24px;background:linear-gradient(135deg,var(--panel,#eef6f6),transparent);border:1px solid #72899b40;border-radius:14px}#thorv2-view .thorv2-eyebrow{font-size:.7rem;letter-spacing:.11em;font-weight:750;color:var(--teal,#237786);margin:0 0 8px}#thorv2-view .thorv2-page-head h2{font-size:clamp(1.3rem,2.8vw,1.9rem);margin:0}#thorv2-view .thorv2-principle{font-size:.82rem;line-height:1.55;margin:10px 0 0;opacity:.8}#thorv2-view .thorv2-jump{display:flex;gap:8px;flex-wrap:wrap}#thorv2-view .thorv2-jump a{display:inline-block;padding:9px 13px;border:1px solid #72899b66;border-radius:999px;font-size:.84rem;font-weight:600;text-decoration:none;color:inherit;background:var(--card-bg,transparent)}#thorv2-view .thorv2-jump a:hover,#thorv2-view .thorv2-jump a:focus-visible{border-color:var(--teal,#237786);outline-offset:2px}#thorv2-view .thorv2-block{min-width:0;scroll-margin-top:24px}#thorv2-view .thorv2-section-title{margin:0 0 12px}#thorv2-view .thorv2-section-title h3{margin:0 0 3px;font-size:1.08rem}#thorv2-view .thorv2-section-title p{margin:0;font-size:.8rem;opacity:.75}#thorv2-view .thorv2-block>.thorv2-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}#thorv2-view .thorv2-expand{border:1px solid #72899b55;border-radius:11px;margin:10px 0;background:var(--card-bg,transparent);padding:0 15px}#thorv2-view .thorv2-expand>summary{cursor:pointer;padding:16px 2px;font-size:.9rem;font-weight:650;line-height:1.5}#thorv2-view .thorv2-expand[open]{padding-bottom:14px}#thorv2-view .thorv2-expand[open]>summary{border-bottom:1px solid #72899b38;margin-bottom:12px}#thorv2-view .thorv2-expand:focus-within{border-color:var(--teal,#237786)}#thorv2-view .thorv2-block>.thorv2-card{margin:0}#thorv2-view .thorv2-expand #thorv2-operational{padding-top:8px}#thorv2-view .thorv2-expand #thorv2-operational>h3{font-size:1rem}#thorv2-view .thorv2-expand .thorv2-detail{max-width:100%}@media(max-width:1050px){#thorv2-view .thorv2-block>.thorv2-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){#thorv2-view .thorv2-page-head{padding:17px}#thorv2-view .thorv2-block>.thorv2-grid{grid-template-columns:1fr 1fr;gap:8px}#thorv2-view .thorv2-jump a{flex:1;text-align:center}#thorv2-view .thorv2-metric{padding:10px}#thorv2-view .thorv2-metric strong{font-size:1.15rem}}@media(max-width:380px){#thorv2-view .thorv2-block>.thorv2-grid{grid-template-columns:1fr}}';
+  document.head.append(tidyStyle);
+
   window.__dashboardUpdateV2={
     version:2,
     refresh:()=>show(currentPage),
