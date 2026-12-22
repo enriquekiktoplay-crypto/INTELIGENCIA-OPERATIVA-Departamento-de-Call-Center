@@ -1,11 +1,12 @@
 # Sincronización interna: ESMT noviembre 2026
 
-Este directorio aporta **una propuesta de reemplazo** para `sync.cjs`, no una modificación automática del contenedor privado. El `sync.cjs`, `referencia.json`, Dockerfile y unit de systemd reales no están en este repositorio; contrastarlos antes de integrar.
+Este directorio aporta **una propuesta de reemplazo** para `sync.cjs`, no una modificación automática del contenedor privado. El `sync.cjs`, `referencia.json`, `validar.cjs`, Dockerfile y unit de systemd reales no están en este repositorio; contrastarlos antes de integrar.
 
 ## Alcance
 
 - Sin cupo fijo de 20: la lista de archivos nace del manifiesto privado, no de una constante.
 - Rechazo de rutas peligrosas, duplicados, hashes ausentes, errores HTTP y SHA-256 incorrectos.
+- **Validación interna obligatoria**: `TN_SYNC_VALIDATOR` debe señalar un módulo absoluto que exporte `async ({stage,files,revision}) => {}` y utilice el `validar.cjs` original o equivalente sin reducir sus controles. Sin adaptador, el sincronizador falla antes de promover. La interfaz real de `validar.cjs` no está disponible y requiere adaptación.
 - Descarga por SHA de commit inmutable, no por `main` móvil.
 - Carpeta temporal en `releases/`, verificación completa, publicación por cambio atómico de enlace simbólico `actual`.
 - La última versión funcional queda intacta ante fallos previos a la promoción. El enlace `actual` **debe** ser ya un symlink; si es un directorio, detenerse y migrarlo de forma controlada. No borrarlo.
