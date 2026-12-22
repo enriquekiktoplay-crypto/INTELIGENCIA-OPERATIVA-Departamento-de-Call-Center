@@ -27,7 +27,7 @@ function installFinancialUpdateV2(revisionData) {
       ['Pago',safe(esmt.paymentLabel)]];
     const rows = esmt.lines.map(x => [safe(x.category),safe(x.description),
       Number(x.quantity).toLocaleString('es-VE'),money(x.amount)]);
-    return card('ESMT Consulting · factura '+safe(esmt.number),
+    return card('Noviembre 2026 · ESMT Consulting · factura '+safe(esmt.number),
       k(summary)+table(['Categoría','Concepto','Cantidad','USD'],rows)+
       note('Importe validado contra factura #1665. Incluye descuento de US$ 2.460,00. El estado de pago no está verificado. No sumar como gasto pagado ni duplicar los consumos de WhatsApp con 360dialog. Documento original y datos bancarios excluidos.'));
   };
@@ -35,10 +35,12 @@ function installFinancialUpdateV2(revisionData) {
   filtered = function(name) {
     let out = previousFiltered(name);
     if (!['Gestión financiera','WhatsApp'].includes(name)) return out;
-    const month=period.value;
-    if(esmtValid && name==='Gestión financiera' && ['annual','2026-11'].includes(month))
+    const month=String(period.value || '');
+    const novemberSelected=['Noviembre','2026-11'].includes(month);
+    const allPeriods=month==='annual';
+    if(esmtValid && name==='Gestión financiera' && (allPeriods || novemberSelected))
       out=esmtPanel()+out;
-    if (!['annual',invoice.month].includes(month)) return out;
+    if (!(allPeriods || month===invoice.month || (invoice.month==='2026-11' && novemberSelected))) return out;
     out=out.replace('Noviembre: captura de cierre suministrada; importe real pendiente de conciliación.','Noviembre: consumo conciliado con la factura 360dialog '+safe(invoice.number)+'.')
       .replace('Desde octubre el consumo Meta se paga directamente a Meta, separado de ESMT; conciliación de importes reales pendiente.','Consumo de WhatsApp separado de ESMT desde octubre; noviembre conciliado con 360dialog.');
     const holder=document.createElement('div');holder.innerHTML=out;
