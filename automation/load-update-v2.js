@@ -32,10 +32,22 @@ async function loadRevisionV2(key) {
   revisionV2=JSON.parse(new TextDecoder().decode(raw));
   validateDailySnapshotV2(revisionV2.baseline);
   if(!Array.isArray(revisionV2.thorHistory)||!revisionV2.finance?.invoice)throw Error('Contenido de revisión incompleto');
+  // ESMT 1665: read only after normal dashboard authentication; never persist plaintext.
+  try {
+    const esmtResponse=await fetch(new URL('esmt-2026-11.enc.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(15000)});
+    if(!esmtResponse.ok)throw Error('Archivo ESMT no disponible');
+    const esmt=await decryptOperationalEnvelopeV1(await esmtResponse.json(),key);
+    if(esmt.kind!=='financial-invoice-esmt-v1'||esmt.schemaVersion!==1||
+       esmt.number!=='1665'||esmt.serviceMonth!=='2026-11'||esmt.total!==20068.55||
+       !Array.isArray(esmt.lines)||esmt.lines.length!==13||
+       Math.round(esmt.lines.reduce((sum,row)=>sum+Number(row.amount),0)*100)!==2006855)
+       throw Error('Factura ESMT inválida');
+    revisionV2.finance.esmtInvoice=esmt;
+  }catch(error){console.warn('No se mostró la factura ESMT: archivo ausente o validación fallida.',error.name);}
   revisionSourcesV2=await Promise.all(responses.slice(1).map(r=>r.text()));
   if(revisionSourcesV2.some(s=>s.length<100||s.toLowerCase().includes(String.fromCharCode(60)+'/script')))throw Error('Módulo de revisión inválido');
 }
-function patchRevisionV2(html) {
+function patchRevisionV2(html,duty=null,staff=null,slaHistory=null) {
   if(!revisionV2||!revisionSourcesV2||!daily65)throw Error('Revisión no cargada');
   validateDailySnapshotV2(daily65);
   const close=String.fromCharCode(60)+'/script>',at=html.lastIndexOf(close);
@@ -46,6 +58,6 @@ function patchRevisionV2(html) {
     if(month==='2026-11')validateTipificationsV1(data,'2026-11-30');
     else validateMonthlyTipifications(month,data);
   }
-  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+','+json(tipificationsHistoryV1)+','+json({...daily65.equivalentCuts,history:daily65.executiveHistory})+');installInterfaceUpdateV1('+json(daily65)+');show(typeof location!=="undefined" && new URLSearchParams(location.search).get("seccion")==="reincidencias"?"Reincidencias de soporte":currentPage);\n';
+  const code='\n'+revisionSourcesV2.join('\n')+'\n;installDashboardUpdateV2('+json(daily65)+','+json(revisionV2)+');installFinancialUpdateV2('+json(revisionV2)+');installOperationalQualityV2('+json(daily65)+');installTipificationsV1('+json(tipificationsV1)+','+json(tipificationsHistoryV1)+','+json({...daily65.equivalentCuts,history:daily65.executiveHistory})+');installInterfaceUpdateV1('+json(daily65)+','+json(duty)+','+json(staff)+','+json(slaHistory)+');show(typeof location!=="undefined" && new URLSearchParams(location.search).get("seccion")==="reincidencias"?"Reincidencias de soporte":currentPage);\n';
   return html.slice(0,at)+code+html.slice(at);
 }
