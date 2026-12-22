@@ -57,6 +57,13 @@ async function main(){
       await fsp.mkdir(path.dirname(dest),{recursive:true});
       await fsp.writeFile(dest,bytes,{flag:'wx',mode:0o644});
     }
+    // Reuse the existing internal content/encryption validator through an adapter.
+    // SHA-256 alone cannot replace the pre-existing validar.cjs checks.
+    const adapter=process.env.TN_SYNC_VALIDATOR;
+    if(!adapter||!path.isAbsolute(adapter))die('TN_SYNC_VALIDATOR absolute path is required; do not bypass the existing validator');
+    const validate=require(adapter);
+    if(typeof validate!=='function')die('TN_SYNC_VALIDATOR must export an async validator function');
+    await validate({stage,files:entries,revision});
     // Publish only after every file is present and verified. Never mutate actual in place.
     try {await fsp.rename(stage,finalDir);createdStage=false;}
     catch(err){if(err.code!=='EEXIST'&&err.code!=='ENOTEMPTY')throw err;
