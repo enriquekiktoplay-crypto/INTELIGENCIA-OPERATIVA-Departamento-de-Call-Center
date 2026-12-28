@@ -392,13 +392,13 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     }
     const peak=Math.max(1,...values.flat().filter(Number.isFinite)),base=10**Math.floor(Math.log10(peak/4));
     const step=Math.max(1,[1,2,2.5,5,10].find(n=>n*base>=peak/4)*base),top=Math.ceil(peak/step)*step;
-    const x=i=>size===1?370:66+634*i/(size-1),y=v=>190-156*v/top;
+    const x=i=>size===1?514:86+856*i/(size-1),y=v=>242-204*v/top;
     const colors=combined ? months.map(m=>colorFor(platform(m.days[0]))) : ['#618bc7','#099884'];
-    const grid=Array.from({length:Math.round(top/step)+1},(_,i)=>'<path d="M66 '+y(i*step)+'H700" stroke="currentColor" opacity=".14"/><text x="58" y="'+(y(i*step)+4)+'" text-anchor="end">'+format(i*step)+'</text>').join('');
+    const grid=Array.from({length:Math.round(top/step)+1},(_,i)=>'<path d="M86 '+y(i*step)+'H942" stroke="currentColor" opacity=".14"/><text x="76" y="'+(y(i*step)+5)+'" text-anchor="end">'+format(i*step)+'</text>').join('');
     const lines=values.map((a,j)=>{
       let path='',dots='',join=false,stroke=colors[j],paths='';
       const flush=()=>{
-        if (path) paths+='<path d="'+path+'" fill="none" stroke="'+stroke+'" stroke-width="3" '+(j?'':'stroke-dasharray="6 4"')+'/>';
+        if (path) paths+='<path d="'+path+'" fill="none" stroke="'+stroke+'" stroke-width="3.2" stroke-linejoin="round" '+(j?'':'stroke-dasharray="6 4"')+'/>';
         path='';
         join=false;
       };
@@ -408,12 +408,12 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
         if (color!==stroke) {flush();stroke=color;}
         if(!Number.isFinite(v)){join=false;return}
         path+=(join?'L':'M')+x(i)+' '+y(v);join=true;
-        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===a.length-1?4.7:size>20?2.9:3.3)+'" fill="'+color+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+(source?' · '+source:'')+'</title></circle>';
+        dots+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="'+(i===a.length-1?5.2:size>20?3.5:3.9)+'" fill="'+color+'"><title>'+names[j]+' · día '+(i+1)+' · '+format(v)+(source?' · '+source:'')+'</title></circle>';
       });
       flush();
       return paths+dots;
     }).join('');
-    const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="212" text-anchor="middle">'+(i+1)+'</text>').join('');
+    const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="268" text-anchor="middle">'+(i+1)+'</text>').join('');
     const title=options[metric]+(summed?' · acumulado':' · por día');
     const legend=combined ? '<div class="cuts-key">'+segments.map((spans,j)=>spans.filter(s=>s.total!==null).map(s=>
       '<span><i style="border-top:3px '+(j?'solid':'dashed')+' '+colorFor(s.source)+'"></i>'+names[j]+' · '+s.source+'</span>').join('')).join('')+'</div>'
@@ -427,7 +427,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     }).join('')+'<div><small>Variación del volumen</small><strong>'+delta(...totals)+'</strong><small>'+(partial?'Faltan días para comparar los totales':change(...totals)+' en volumen')+'</small></div></div>';
     const extent=partial ? 'Cobertura parcial' : historical && !matched ? 'Cierre mensual' : 'Corte · día '+size;
     const scope=unequal ? '<p class="cuts-scope">'+(partial?'Los meses tienen distinta duración.':'La variación compara los meses completos, de '+raw[0].length+' y '+raw[1].length+' días.')+' Elige «Mismos días» para comparar del 1 al '+common+'.</p>' : '';
-    const graph='<div style="overflow-x:auto"><svg viewBox="0 0 730 226" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:'+(size>20?690:500)+'px;max-height:325px"><g fill="currentColor" font-size="12">'+grid+ticks+'<path d="M'+x(size-1)+' 24V190" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="16" text-anchor="end">'+extent+'</text></g>'+lines+'</svg></div>';
+    const graph='<div style="overflow-x:auto"><svg viewBox="0 0 960 282" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:'+(size>20?820:700)+'px;height:auto;display:block"><g fill="currentColor" font-size="15" font-weight="500">'+grid+ticks+'<path d="M'+x(size-1)+' 28V242" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="21" text-anchor="end">'+extent+'</text></g>'+lines+'</svg></div>';
     const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
     const info=[];
     if (combined) {
@@ -442,7 +442,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     } else if (historical && periods.some(p=>p.genesysUnavailable)) {
       info.push('No se pudo cargar la serie histórica de Genesys. Se muestra el indicador seleccionado sin combinar fuentes.');
     }
-    chart.innerHTML=header+scope+'<div><strong>'+title+'</strong>　'+legend+'</div>'+graph+
+    chart.innerHTML=header+scope+'<div style="font-size:16px;margin:14px 0 6px"><strong>'+title+'</strong>　'+legend+'</div>'+graph+
       (note?'<p>'+note+'</p>':'')+info.map(t=>'<p class="cuts-scope">'+t+'</p>').join('')+
       table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]],false,i)).join(''))+'</details>';
     if(metric==='thorRegister'){
