@@ -308,22 +308,25 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const picker = select('Indicador');
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
   picker.value = activeMetric();
-  const channel=select('Medio'),department=select('Departamento');
-  function fill(input,labels,selected){
-    input.options.length=0;
-    for(const [value,label] of Object.entries(labels))input.add(new Option(label,value));
-    input.value=Object.hasOwn(labels,selected)?selected:'all';
+  let channel,department;
+  if(available){
+    channel=select('Medio');department=select('Departamento');
+    function fill(input,labels,selected){
+      input.options.length=0;
+      for(const [value,label] of Object.entries(labels))input.add(new Option(label,value));
+      input.value=Object.hasOwn(labels,selected)?selected:'all';
+    }
+    fill(channel,media,choice.channel);
+    function syncAreas(){
+      const allowed=Object.fromEntries(Object.entries(areas).filter(([id])=>id==='all'||keys.some(k=>
+        Object.entries(registry?.[k]||{}).some(([key,group])=>(channel.value==='all'||channel.value===key)&&Object.hasOwn(group,id)))));
+      fill(department,allowed,choice.area);
+      choice.area=department.value;
+    }
+    syncAreas();
+    channel.onchange=()=>{choice.channel=channel.value;syncAreas();choice.metric=picker.value='interactions';draw()};
+    department.onchange=()=>{choice.area=department.value;choice.metric=picker.value='interactions';draw()};
   }
-  fill(channel,media,choice.channel);
-  function syncAreas(){
-    const allowed=Object.fromEntries(Object.entries(areas).filter(([id])=>id==='all'||keys.some(k=>
-      Object.entries(registry?.[k]||{}).some(([key,group])=>(channel.value==='all'||channel.value===key)&&Object.hasOwn(group,id)))));
-    fill(department,allowed,choice.area);
-    choice.area=department.value;
-  }
-  syncAreas();
-  channel.onchange=()=>{choice.channel=channel.value;syncAreas();choice.metric=picker.value='interactions';draw()};
-  department.onchange=()=>{choice.area=department.value;choice.metric=picker.value='interactions';draw()};
   const chart = document.createElement('div');
   chart.className = 'cuts-chart';
   section.append(chart);
@@ -376,7 +379,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const metric=activeMetric();
     const combined = metric === 'thorBySource';
     const interactions=metric==='interactions';
-    for(const control of [channel,department])control.parentElement.hidden=!interactions;
+    if(available)for(const control of [channel,department])control.parentElement.hidden=!interactions;
     const caption=interactions?'Interacciones · '+media[channel.value]+' · '+areas[department.value]:options[metric];
     const matched=range?.value==='matched';
     const months=periods.map(p=>matched && p.days.length>common
