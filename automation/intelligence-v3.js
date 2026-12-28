@@ -437,6 +437,7 @@ function renderCapacityBIV4(host,snapshot,staff){
 }
 function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
+  if(periodValue!=='latest')renderWhatsappPulseBIV4(section,snapshot);
   const hero=n('div','bi-hero'),intro=n('div'),stamp=n('div','bi-stamp');
   intro.append(n('div','bi-eyebrow','Thundernet · Inteligencia operativa'),n('h3','','Panorama del Contact Center'),n('p','','Decisiones de servicio, demanda y automatización en una vista.'));
   stamp.append(n('small','','Último corte disponible'),n('strong','',fmt.stamp(snapshot.date)),n('small','',snapshot.loadStatus==='baseline'?'Respaldo · verificar vigencia':'Datos de cierre · hora Venezuela'));hero.append(intro,stamp);section.append(hero);
@@ -510,7 +511,7 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   for(const a of insights.alerts){const line=n('div','bi-alertline');line.append(n('strong','',a.title),n('p','',a.detail));alert.append(line)}
   alert.append(biBtnV4('Abrir control de información',()=>navigate('Control de información')));section.append(alert);
   if(periodValue==='latest')renderVoicePlanningV1(section,snapshot);
-  renderWhatsappPulseBIV4(section,snapshot);
+  if(periodValue==='latest')renderWhatsappPulseBIV4(section,snapshot);
   renderDemandBIV4(section,snapshot,periodValue);
   if(periodValue!=='latest'){
     const tail=n('section');tail.id='tn-exec-voice';
@@ -633,11 +634,15 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
     return false;
   }
   const scope=String(page).startsWith('Último corte')?'latest':String(periodValue);
-  if(old?.dataset.scope===scope){
-    if(tail&&tail!==host.lastElementChild)host.append(tail);
-    return true;
+  if(old?.dataset.scope!==scope){
+    tail?.remove();old?.remove();
+    renderExecutiveBIV4(host,snapshot,scope,navigate);
+  }else if(tail&&tail!==host.lastElementChild)host.append(tail);
+  if(page==='Dirección ejecutiva'){
+    const cuts=host.querySelector('#equivalent-cuts'),bi=host.querySelector('#tn-bi-v4');
+    if(bi&&host.children[cuts?1:0]!==bi)host.prepend(bi);
+    if(cuts&&host.children[0]!==cuts)host.prepend(cuts);
   }
-  tail?.remove();old?.remove();
-  renderExecutiveBIV4(host,snapshot,scope,navigate);return true;
+  return true;
 }
 if(typeof module==='object'&&module.exports)Object.assign(module.exports,{erlangVoiceStatsV1,erlangVoicePlanV1,voiceAlertV1,voiceRowV1,renderVoicePlanningV1,observedMetricsBIV4,coverageNoteBIV4,observedTextBIV4,departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
