@@ -437,15 +437,19 @@ function renderCapacityBIV4(host,snapshot,staff){
 }
 function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
-  if(periodValue!=='latest')renderWhatsappPulseBIV4(section,snapshot);
   const hero=n('div','bi-hero'),intro=n('div'),stamp=n('div','bi-stamp');
   intro.append(n('div','bi-eyebrow','Thundernet · Inteligencia operativa'),n('h3','','Panorama del Contact Center'),n('p','','Decisiones de servicio, demanda y automatización en una vista.'));
   stamp.append(n('small','','Último corte disponible'),n('strong','',fmt.stamp(snapshot.date)),n('small','',snapshot.loadStatus==='baseline'?'Respaldo · verificar vigencia':'Datos de cierre · hora Venezuela'));hero.append(intro,stamp);section.append(hero);
   const nav=n('div','bi-links');for(const [label,target] of [['Operación por cola','Genesys Cloud'],['SLA por departamento','Departamentos'],['THOR y automatización','Thor y Dakso'],['Reincidencias','Reincidencias de soporte'],['Dimensionar personal','Personal']])nav.append(biBtnV4(label,()=>navigate(target),target==='Personal'));
-  section.append(nav);
+  function appendExecutiveLinks(){
+    renderWhatsappPulseBIV4(section,snapshot);
+    section.append(nav);
+  }
+  if(periodValue==='latest')section.append(nav);
   const current=snapshot.date.slice(0,7),month=new Intl.DateTimeFormat('es-VE',{month:'long',timeZone:'UTC'}).format(new Date(current+'-01T12:00:00Z')).toLowerCase();
   const isCurrent=periodValue==='annual'||String(periodValue).toLowerCase()===month||periodValue==='latest';
   if(!isCurrent){
+    appendExecutiveLinks();
     section.append(n('div','bi-callout','Estás consultando un mes histórico. Los indicadores del último cierre no sustituyen los del período seleccionado. Usa la comparación diaria y las métricas históricas existentes.'));
     renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);return;
   }
@@ -465,6 +469,7 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   split.append(sla,volume);
   const table=n('details','bi-detail'),tableBody=n('div');table.append(n('summary','','Ver bases, tiempos y tasas exactas'),tableBody);
   overview.append(filters,values,split,table);section.append(overview);
+  if(periodValue!=='latest')appendExecutiveLinks();
   function fillSites(){
     const saved=sites.value||biV4Filters.site;sites.replaceChildren();
     const options=dept.value==='Administración'?[...new Set(rows.filter(r=>departmentBIV4(r[1])==='Administración').map(r=>siteBIV4(r[1])))].sort((a,b)=>a.localeCompare(b,'es')):[];
@@ -634,15 +639,16 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
     return false;
   }
   const scope=String(page).startsWith('Último corte')?'latest':String(periodValue);
+  const cuts=page==='Dirección ejecutiva'?host.querySelector('#equivalent-cuts'):null;
   if(old?.dataset.scope!==scope){
     tail?.remove();old?.remove();
     renderExecutiveBIV4(host,snapshot,scope,navigate);
   }else if(tail&&tail!==host.lastElementChild)host.append(tail);
   if(page==='Dirección ejecutiva'){
-    const cuts=host.querySelector('#equivalent-cuts'),bi=host.querySelector('#tn-bi-v4');
-    if(cuts&&host.children[0]!==cuts)host.prepend(cuts);
-    if(cuts&&bi&&host.children[1]!==bi)cuts.after(bi);
-    if(!cuts&&bi&&host.children[0]!==bi)host.prepend(bi);
+    const bi=host.querySelector('#tn-bi-v4');
+    if(bi&&host.children[0]!==bi)host.prepend(bi);
+    // Keep the existing chart and its selected filters directly below the panorama.
+    if(bi&&cuts&&bi.children[1]!==cuts)bi.insertBefore(cuts,bi.children[1]||null);
   }
   return true;
 }
