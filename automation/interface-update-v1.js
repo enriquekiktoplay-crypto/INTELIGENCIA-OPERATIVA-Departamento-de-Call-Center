@@ -115,7 +115,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   #tn-roster .tn-short{display:none}
   @media(max-width:850px){#tn-roster .tn-cal{gap:3px}#tn-roster .tn-date{padding:6px 2px;justify-items:center;font-size:12px}#tn-roster .tn-date strong{font-size:14px}#tn-roster .tn-date small{font-size:11px}#tn-roster .tn-full{display:none}#tn-roster .tn-short{display:inline}#tn-roster .tn-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
   @media print{#tn-roster .tn-date{padding:5px}#tn-roster .tn-groups{grid-template-columns:repeat(3,1fr)}#tn-roster .tn-cal{break-inside:avoid}#tn-roster .tn-date.tn-mark small{font-weight:800;text-decoration:underline}}
-  #tn-roster .tn-months{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+  #tn-roster section[hidden]{display:none!important}\n  #tn-roster .tn-months{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
   #tn-roster .tn-month{background:var(--ui1-soft);color:var(--ui1-text);padding:7px 12px;border:1px solid var(--ui1-border);border-radius:7px;font:inherit;cursor:pointer}
   #tn-roster .tn-month[aria-pressed=true],#tn-roster .tn-month:is(:focus-visible,:hover){color:var(--ui1-accent);border-color:var(--ui1-accent);font-weight:650}
   #tn-roster .tn-cal{display:grid;gap:12px;margin-top:14px}
@@ -725,7 +725,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Clientes y sedes':'Esta vista usa las bases y fechas de referencia indicadas en cada sección; no cambia con el período mensual.',
     'Personal':personnelScope,
     'Personal de Soporte':personnelScope,
-    'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de guardias. Recarga la página. Se muestran las jornadas de referencia.':duty?'Guardias del 7 de noviembre de 2026 al 1 de enero de 2027 · Turnos de agentes del 30 de noviembre al 3 de enero.':'Jornadas y guardias de noviembre de 2026.',
+    'Guardias y horarios':duty?.unavailable?'No se pudo abrir el cronograma de guardias. Recarga la página. Se muestran las jornadas de referencia.':duty?.january?'Guardias de noviembre de 2026 a enero de 2027 · Horario de Venezuela.':duty?'Guardias del 7 de noviembre de 2026 al 1 de enero de 2027 · Turnos de agentes del 30 de noviembre al 3 de enero.':'Jornadas y guardias de noviembre de 2026.',
     'Control de información':'Control del último corte disponible y archivo de referencias. El alcance se indica en cada fuente.'
   };
   const annualOption = Array.from(periodControl.options).find(o => o.value === 'annual');
@@ -840,7 +840,8 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   let selectedDutyDay = '';
   function showDutyCalendar() {
     if (currentPage !== 'Guardias y horarios' || !duty || duty.unavailable || host.querySelector('#adminForm42,#tn-roster')) return;
-    const {days,teams,weekends} = duty;
+    const {days,teams,weekends,january} = duty;
+    const januaryDay=iso=>Boolean(january&&iso>='2027-01-04'&&iso<='2027-01-31');
     const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     const fmt = (date,opts) => new Intl.DateTimeFormat('es-VE',{timeZone:'UTC',...opts}).format(new Date(date+'T12:00:00Z'));
     const full = date => fmt(date,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -865,7 +866,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     // Weekly duty and individual shifts are independent. Use civil dates, even across years.
     const addDays=(iso,n)=>new Date(Date.parse(iso+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
     const weeks=weekends.map(w=>({...w,end:addDays(w.sat,6)})).sort((a,b)=>a.sat.localeCompare(b.sat));
-    const shift=new Map(days.map(d=>[d.date,d]));
+    const shift=new Map([...days,...(january?.days||[])].map(d=>[d.date,d]));
     const assignment=new Map();
     for(const week of weeks)for(let i=0;i<7;i++)assignment.set(addDays(week.sat,i),week);
     const dated=[...new Set([...assignment.keys(),...shift.keys()])].sort();
@@ -892,9 +893,20 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       selectedDutyDay=iso;
       const week=assignment.get(iso),team=teamAt(iso),day=shift.get(iso);
       controls.forEach((btn,key)=>btn.setAttribute('aria-pressed',String(iso===key)));
-      bands.forEach((band,key)=>band.classList.toggle('tn-chosen',key===week));
+      for(const band of new Set(bands.values()))band.classList.toggle('tn-chosen',band===bands.get(iso));
       info.replaceChildren(node('strong','tn-hot',full(iso)));
       if(week)info.append(node('span','tn-range','Guardia del '+range(week)));
+      updateRoster(iso);
+      if(januaryDay(iso)){
+        const teamNames=january.teams[team];
+        if(day.supervisor)info.append(node('p','','Supervisión · '+day.supervisor));
+        info.append(node('p','','Equipo '+team+' · Nivel 2 · '+teamNames[0]),
+          node('p','','Chats · '+teamNames.slice(1,8).join(', ')),
+          node('p','','Llamadas · '+teamNames.slice(8).join(', ')),
+          node('p','','Noche '+day.night+' · '+january.teams[day.night].join(', ')),
+          node('p','','Jornada de las 7 a. m. · '+january.teams.am.join(', ')));
+        return;
+      }
       info.append(leaders(week));
       if(team)info.append(node('p','',day?'Equipo '+team+' · '+teams[team].join(', '):'Equipo '+team+' · Guardia semanal de noviembre'));
       if(day)info.append(node('p','','Noche '+day.night+' · '+teams[day.night].join(', ')));
@@ -908,8 +920,13 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const valid=Array.from({length:7},(_,i)=>addDays(first,i)).filter(d=>assignment.has(d)||shift.has(d));
       label.append(node('strong','',week?range(week):short(valid[0])+' – '+short(valid.at(-1))));
       if(week&&current===week)label.append(node('small','tn-now','En curso'));
-      head.append(label,leaders(week));band.append(head);
-      bands.set(week,band);
+      head.append(label);
+      if(!week&&valid.some(januaryDay)){
+        const supervisors=valid.filter(d=>shift.get(d)?.supervisor).map(d=>short(d)+' · '+shift.get(d).supervisor);
+        if(supervisors.length)head.append(node('div','tn-muted','Supervisión · '+supervisors.join('  /  ')));
+      }else head.append(leaders(week));
+      band.append(head);
+      valid.forEach(d=>bands.set(d,band));
       const row=node('div','tn-week-grid');
       for(let j=0;j<7;j++){
         const iso=addDays(first,j),day=shift.get(iso),team=teamAt(iso);
@@ -918,7 +935,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         const btn=node('button','tn-date'+(other?' tn-other':'')+(j<2?' tn-weekend':'')+(day?.marked?' tn-mark':''));
         btn.type='button';
         const owner=assignment.get(iso);
-        const description=owner?owner.people.map((p,i)=>roles[i]+' '+p.name).join(', '):'Líderes por confirmar';
+        const description=owner?owner.people.map((p,i)=>roles[i]+' '+p.name).join(', '):day?.supervisor?'Supervisión '+day.supervisor:'Líderes por confirmar';
         btn.setAttribute('aria-label',full(iso)+', equipo '+team+(day?', noche '+day.night:'')+', '+description+(day?.marked?', fecha destacada':''));
         if(iso===today)btn.setAttribute('aria-current','date');
         const title=node('strong','',String(Number(iso.slice(-2))));
@@ -945,16 +962,20 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       grid.append(titles);
       const starts=new Set(dates.map(iso=>addDays(iso,-((new Date(iso+'T12:00:00Z').getUTCDay()+1)%7))));
       for(const first of starts)weekRow(first);
-      select(controls.has(preferred)?preferred:dates.includes(today)?today:dates[0]);
+      const jan=month==='2027-01'&&january;
+      hint.textContent=jan?'Del 1 al 3 se conserva la programación de diciembre. Desde el 4, selecciona un día para ver las funciones y los turnos. La supervisión se indica solo en las fechas informadas.':standardHint;
+      select(controls.has(preferred)?preferred:dates.includes(today)?today:jan?'2027-01-04':dates[0]);
     }
     for(const month of months){
       const name=fmt(month+'-01',{month:'long',year:'numeric'});
       const btn=node('button','tn-month',name[0].toUpperCase()+name.slice(1));btn.type='button';
       btn.addEventListener('click',()=>showMonth(month));nav.append(btn);monthButtons.set(month,btn);
     }
-    calendar.append(nav,node('p','tn-muted','Cada guardia comienza el sábado y termina el viernes. Selecciona un día para ver sus equipos. Pulsa el nombre o el teléfono de un líder para abrir su chat de WhatsApp. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.'),info,grid);
+    const standardHint='Cada guardia comienza el sábado y termina el viernes. Selecciona un día para ver sus equipos. Pulsa el nombre o el teléfono de un líder para abrir su chat de WhatsApp. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.';
+    const hint=node('p','tn-muted');
+    calendar.append(nav,hint,info,grid);
+    if(duty.januaryUnavailable)calendar.append(node('p','tn-muted','No se pudo abrir la actualización de enero. Recarga el dashboard.'));
     const initial=[selectedDutyDay,today,days[1].date].find(d=>dated.includes(d))||dated[0];
-    showMonth(initial.slice(0,7),initial);
     const guard=section('Líderes de guardia por semana');
     const table=node('table'),head=node('thead'),body=node('tbody'),tr=node('tr');
     for(const label of ['Sábado a viernes','Equipo',...roles])tr.append(node('th','',label));
@@ -966,15 +987,32 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       body.append(row);
     }
     guard.append(table);
+    const janLeads=january?section('Supervisión · Enero 2027'):node('div');
+    for(const day of january?.days||[])if(day.supervisor)janLeads.append(node('p','',full(day.date)+' · '+day.supervisor));
     const roster=section('Integrantes por jornada · Diciembre');
-    const columns=node('div','tn-groups');
-    for(const k of ['A','B','C','1','2','am']){
-      const title=k==='am'?'Jornada de las 7 a. m.':(k==='1'||k==='2'?'Noche ':'Equipo ')+k;
-      const group=node('div','tn-group'),list=node('ul');
-      group.append(node('strong','',title+' · '+teams[k].length),list);
-      teams[k].forEach(name=>list.append(node('li','',name)));columns.append(group);
+    const rosterTitle=roster.children[0];
+    let lastRoster=null;
+    function updateRoster(iso){
+      const jan=januaryDay(iso);
+      if(lastRoster===jan)return;
+      lastRoster=jan;
+      guard.hidden=jan;janLeads.hidden=!jan;
+      const members=jan?january.teams:teams;
+      const columns=node('div','tn-groups');
+      for(const k of ['A','B','C','1','2','am']){
+        const title=k==='am'?'Jornada de las 7 a. m.':(k==='1'||k==='2'?'Noche ':'Equipo ')+k;
+        const group=node('div','tn-group'),list=node('ul');
+        group.append(node('strong','',title+' · '+members[k].length),list);
+        members[k].forEach((name,i)=>{
+          if(jan&&['A','B','C'].includes(k)&&[0,1,8].includes(i))list.append(node('li','tn-hot',i===0?'Nivel 2':i===1?'Chats':'Llamadas'));
+          list.append(node('li','',name));
+        });
+        columns.append(group);
+      }
+      rosterTitle.textContent='Integrantes por jornada · '+(jan?'Enero 2027':'Diciembre 2026');
+      roster.replaceChildren(rosterTitle,columns);
     }
-    roster.append(columns,node('p','tn-muted','Datos del cronograma de agentes de diciembre y la programación de líderes de guardia semanal. Las jornadas generales se conservan como referencia.'));
+    showMonth(initial.slice(0,7),initial);
     const context=host.querySelector('#ui1-view-context');
     if(context)context.after(root);else host.prepend(root);
   }
