@@ -281,7 +281,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const registry=cuts?.channelCuts?.months;
   const available=keys.some(k=>registry?.[k]);
   const media={all:'Todos los medios',wa:'WhatsApp',voice:'Voz',email:'Correo',social:'Instagram'};
-  const areas={all:'Todos los departamentos',admin:'Administración',support:'Soporte',corporate:'Soporte Corporativo',sales:'Ventas',social:'Redes sociales'};
+  const areas={all:'Todos los departamentos',admin:'Administrativo',support:'Soporte',sales:'Ventas',corporate:'Soporte Corporativo',social:'Redes sociales'};
   const options = available ? {interactions:'Interacciones por medio y departamento'} : {};
   if (bySource) options.thorBySource = periods[1].days.every(isGenesys)
     ? 'Thor · Genesys' : 'Thor · Genesys y DAKSO';
@@ -309,23 +309,49 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
   picker.value = activeMetric();
   let channel,department;
+  const areaButtons=[];
   if(available){
-    channel=select('Medio');department=select('Departamento');
+    channel=select('Medio');
+    department={value:choice.area||'all'};
+    const bar=document.createElement('div');
+    bar.className='cuts-areas';
+    bar.setAttribute('role','group');
+    bar.setAttribute('aria-label','Filtrar interacciones por departamento');
+    const label=document.createElement('strong');
+    label.textContent='Departamento';
+    bar.append(label);
+    section.append(bar);
     function fill(input,labels,selected){
       input.options.length=0;
       for(const [value,label] of Object.entries(labels))input.add(new Option(label,value));
       input.value=Object.hasOwn(labels,selected)?selected:'all';
     }
     fill(channel,media,choice.channel);
+    const supports=(id,medium)=>id==='all'||keys.some(k=>
+      Object.entries(registry?.[k]||{}).some(([key,group])=>(medium==='all'||medium===key)&&Object.hasOwn(group,id)));
+    for(const [id,name] of Object.entries(areas)){
+      if(!supports(id,'all'))continue;
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=id==='all'?'Todos':name;
+      button.onclick=()=>{
+        if(!supports(id,channel.value))choice.channel=channel.value='all';
+        choice.area=department.value=id;
+        syncAreas();
+        choice.metric=picker.value='interactions';
+        draw();
+      };
+      areaButtons.push({button,id});
+      bar.append(button);
+    }
     function syncAreas(){
-      const allowed=Object.fromEntries(Object.entries(areas).filter(([id])=>id==='all'||keys.some(k=>
-        Object.entries(registry?.[k]||{}).some(([key,group])=>(channel.value==='all'||channel.value===key)&&Object.hasOwn(group,id)))));
-      fill(department,allowed,choice.area);
-      choice.area=department.value;
+      if(!Object.hasOwn(areas,department.value)||!supports(department.value,channel.value))choice.area=department.value='all';
+      for(const {button,id} of areaButtons){
+        button.title=supports(id,channel.value)?'Ver interacciones · '+areas[id]:'Ver '+areas[id]+' en todos los medios';
+      }
     }
     syncAreas();
     channel.onchange=()=>{choice.channel=channel.value;syncAreas();choice.metric=picker.value='interactions';draw()};
-    department.onchange=()=>{choice.area=department.value;choice.metric=picker.value='interactions';draw()};
   }
   const chart = document.createElement('div');
   chart.className = 'cuts-chart';
@@ -379,7 +405,10 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const metric=activeMetric();
     const combined = metric === 'thorBySource';
     const interactions=metric==='interactions';
-    if(available)for(const control of [channel,department])control.parentElement.hidden=!interactions;
+    if(available){
+      channel.parentElement.hidden=!interactions;
+      for(const {button,id} of areaButtons)button.setAttribute('aria-pressed',String(interactions&&department.value===id));
+    }
     const caption=interactions?'Interacciones · '+media[channel.value]+' · '+areas[department.value]:options[metric];
     const matched=range?.value==='matched';
     const months=periods.map(p=>matched && p.days.length>common
@@ -473,7 +502,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const info=[];
     if(interactions){
       info.push('Fuente: registro diario de Contact Center. Se suman las gestiones por departamento. Un contacto transferido puede generar varias gestiones. THOR se consulta por separado en Indicador.');
-      if(department.value==='admin'||department.value==='all')info.push('Administración reúne las sedes. Instagram se contabiliza aparte de WhatsApp.');
+      if(department.value==='admin'||department.value==='all')info.push('Administrativo reúne todas las sedes. Instagram se contabiliza aparte de WhatsApp.');
       if(partial)info.push('Faltan registros en la selección. Se muestran los subtotales disponibles y se omite la variación.');
     } else if (combined) {
       const mixed=segments.some(s=>s.length>1);
@@ -545,6 +574,13 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   #tipifications-v1{color:var(--ui1-text,inherit)}.tip1-sources{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.tip1-sources .action{border:1px solid var(--ui1-border,#72899b55);background:var(--card);color:inherit;border-radius:8px;padding:10px 18px}.tip1-sources [aria-pressed=true]{background:var(--ui1-accent,#087e60);border-color:var(--ui1-accent,#087e60);color:#fff}.tip1-scope{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.tip1-scope strong{font-size:17px}.tip1-scope span,.tip1-muted{font-size:12px;color:var(--muted,#63748a);line-height:1.6}.tip1-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tip1-filters label,.tip1-search label{display:grid;gap:5px;font-size:12px;min-width:145px;flex:1}.tip1-filters input,.tip1-filters select,.tip1-search input{box-sizing:border-box;min-height:39px;max-width:100%;width:100%;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-filters .action{min-height:39px;margin:0}.tip1-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 20px}.tip1-kpi{display:flex;flex-direction:column;gap:7px;min-width:0}.tip1-kpi>span,.tip1-kpi small{font-size:11px;color:var(--muted,#63748a);line-height:1.5}.tip1-kpi strong{font-size:26px}.tip1-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tip1-charts>.card{min-width:0}.tip1-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(55px,max-content);gap:10px;align-items:center;margin:13px 0;font-size:12px}.tip1-bar-label{overflow-wrap:anywhere}.tip1-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;max-width:130px}.tip1-track{height:10px;border-radius:4px;overflow:hidden;background:var(--ui1-border,#72899b33)}.tip1-track>span{display:block;height:100%;border-radius:4px;background:var(--ui1-accent,#12a88a)}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(55px,max-content)}.tip1-search{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:0 0 14px}.tip1-search label{max-width:420px}.tip1-search>span{margin-left:auto;font-size:12px;color:var(--muted,#63748a)}.tip1-table-scroll{max-height:520px;overflow:auto;border:1px solid var(--ui1-border,#72899b55);border-radius:9px}.tip1-table-scroll table{width:100%;border-collapse:collapse;font-size:12px}.tip1-table-scroll th,.tip1-table-scroll td{padding:10px 12px;border-bottom:1px solid var(--ui1-border,#72899b55);vertical-align:top}.tip1-table-scroll th[scope=row]{font-weight:500;text-align:left;min-width:170px;max-width:300px;overflow-wrap:anywhere}.tip1-table-scroll thead th{background:var(--ui1-soft,var(--card));position:sticky;top:0;z-index:1}.tip1-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tip1-cell-note{display:block;font-size:10px;color:var(--muted,#63748a);margin-top:4px;overflow-wrap:anywhere}.tip1-quality summary{font-size:14px;font-weight:650;cursor:pointer}.tip1-quality p,.tip1-quality li{font-size:12px;line-height:1.65}.tip1-quality li+li{margin-top:7px}.tip1-empty{padding:22px;line-height:1.6}.tip1-shortcut{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.tip1-shortcut p{font-size:12px;margin:0;color:var(--muted,#63748a)}.tip1-shortcut .action{margin:0}
   .tip1-month-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.tip1-month-card label{display:grid;gap:5px;font-size:12px;min-width:210px}.tip1-month-card select{min-height:39px;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-month-card p{flex:1;min-width:min(100%,240px);margin:0}
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}
+  #equivalent-cuts .cuts-areas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 12px}
+  #equivalent-cuts .cuts-areas strong{font-size:14px;margin-right:5px}
+  #equivalent-cuts .cuts-areas button{font:inherit;font-size:14px;font-weight:600;padding:9px 15px;border-radius:20px;border:1px solid var(--ui1-border,#8295a8);background:var(--ui1-soft,transparent);color:inherit;cursor:pointer}
+  #equivalent-cuts .cuts-areas button:hover{border-color:var(--ui1-accent,#087e60)}
+  #equivalent-cuts .cuts-areas button[aria-pressed=true]{background:#08765f;border-color:#08765f;color:white}
+  #equivalent-cuts .cuts-areas button:focus-visible{outline:2px solid var(--ui1-accent,#087e60);outline-offset:3px}
+  @media(max-width:560px){#equivalent-cuts .cuts-areas strong{width:100%}#equivalent-cuts .cuts-areas button{font-size:13px;padding:8px 12px}}
   #equivalent-cuts{min-width:0}#equivalent-cuts .cuts-controls label[hidden]{display:none!important}#equivalent-cuts .cuts-controls label{flex-basis:168px}#equivalent-cuts .cuts-controls label:first-child{flex:2 1 290px}.cuts-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.cuts-controls label{display:grid;gap:5px;min-width:0;font-size:12px;flex:1 1 150px}.cuts-controls label:first-child{flex:3 1 280px}.cuts-controls select{width:100%;min-height:36px;box-sizing:border-box}.cuts-scope{font-size:12px;line-height:1.5;color:var(--ui1-muted,var(--muted,inherit))}.cuts-chart details{margin-top:12px}.cuts-chart summary{cursor:pointer}.cuts-chart details>div{max-height:480px}.cuts-chart svg{display:block;margin-top:8px}
   .cuts-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.cuts-summary>div{border-left:3px solid var(--ui1-border,#788a99);padding:4px 10px}.cuts-summary small,.cuts-summary strong{display:block}.cuts-summary strong{font-variant-numeric:tabular-nums;font-size:clamp(16px,3vw,27px)}#equivalent-cuts select{max-width:100%;padding:6px}#equivalent-cuts td{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:560px){.cuts-summary{gap:3px}.cuts-summary>div{padding:2px 5px}.cuts-summary small{font-size:10px}}
   .tip1-columns{display:flex;gap:5px;overflow:auto;padding:24px 2px 30px}.tip1-column{height:130px;min-width:38px;flex:1;position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-bottom:1px solid currentColor}.tip1-column i{background:var(--ui1-accent,#087e60);width:65%;border-radius:3px 3px 0 0;flex-shrink:0}.tip1-column b{position:absolute;top:100%;font-size:11px}.tip1-column small{font-size:10px;white-space:nowrap}.tip1-charts select{display:block;max-width:100%;margin:5px 0}
