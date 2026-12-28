@@ -278,7 +278,11 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const isGenesys = d => Object.hasOwn(d,'thorGenesys');
   const platform = d => isGenesys(d) ? 'Genesys' : 'DAKSO';
   const bySource = historical && isGenesys(periods[0].days[0]);
-  const options = {};
+  const registry=cuts?.channelCuts?.months;
+  const available=keys.some(k=>registry?.[k]);
+  const media={all:'Todos los medios',wa:'WhatsApp',voice:'Voz',email:'Correo',social:'Instagram'};
+  const areas={all:'Todos los departamentos',admin:'Administración',support:'Soporte',corporate:'Soporte Corporativo',sales:'Ventas',social:'Redes sociales'};
+  const options = available ? {interactions:'Interacciones por medio y departamento'} : {};
   if (bySource) options.thorBySource = periods[1].days.every(isGenesys)
     ? 'Thor · Genesys' : 'Thor · Genesys y DAKSO';
   Object.assign(options,{thor:'Conversaciones de Thor · DAKSO',message:'Mensajes ofrecidos a Soporte',voice:'Llamadas ofrecidas a Soporte',payment:'Cierres por pago previamente procesado'});
@@ -289,7 +293,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const useRegister = historical && periods[1].days.some(d=>d.thorRegister>0) &&
     !periods[1].days.some(d=>d.thor>0);
   const activeMetric = () => Object.hasOwn(options,choice.metric) ? choice.metric :
-    (bySource ? 'thorBySource' : useRegister ? 'thorRegister' : 'thor');
+    (available ? 'interactions' : bySource ? 'thorBySource' : useRegister ? 'thorRegister' : 'thor');
   const controls = document.createElement('div');
   controls.className = 'cuts-controls';
   section.append(controls);
@@ -304,6 +308,22 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const picker = select('Indicador');
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
   picker.value = activeMetric();
+  const channel=select('Medio'),department=select('Departamento');
+  function fill(input,labels,selected){
+    input.options.length=0;
+    for(const [value,label] of Object.entries(labels))input.add(new Option(label,value));
+    input.value=Object.hasOwn(labels,selected)?selected:'all';
+  }
+  fill(channel,media,choice.channel);
+  function syncAreas(){
+    const allowed=Object.fromEntries(Object.entries(areas).filter(([id])=>id==='all'||keys.some(k=>
+      Object.entries(registry?.[k]||{}).some(([key,group])=>(channel.value==='all'||channel.value===key)&&Object.hasOwn(group,id)))));
+    fill(department,allowed,choice.area);
+    choice.area=department.value;
+  }
+  syncAreas();
+  channel.onchange=()=>{choice.channel=channel.value;syncAreas();choice.metric=picker.value='interactions';draw()};
+  department.onchange=()=>{choice.area=department.value;choice.metric=picker.value='interactions';draw()};
   const chart = document.createElement('div');
   chart.className = 'cuts-chart';
   section.append(chart);
@@ -313,6 +333,21 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const metric=activeMetric();
     const reports=metric==='payment' && !historical && tips?.genesys ? tipificationDays(tips.genesys,'genesys') : [];
     return month.days.map(day => {
+      if(metric==='interactions'){
+        const period=registry?.[day.date.slice(0,7)];
+        if(!period)return null;
+        const group=department.value;
+        const list=channel.value==='all'?['wa','voice','email','social']:[channel.value];
+        const values=[];
+        for(const key of list){
+          const rows=period[key];
+          if(!rows)return null;
+          for(const [id,counts] of Object.entries(rows)){
+            if(group==='all'||group===id)values.push(counts[Number(day.date.slice(-2))-1]);
+          }
+        }
+        return strictSum(values);
+      }
       if (metric === 'thorBySource') return isGenesys(day) ? day.thorGenesys : day.thor;
       if (metric !== 'payment') return day[metric] ?? null;
       if (Object.hasOwn(day,'payment')) return day.payment;
@@ -340,6 +375,9 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   function draw() {
     const metric=activeMetric();
     const combined = metric === 'thorBySource';
+    const interactions=metric==='interactions';
+    for(const control of [channel,department])control.parentElement.hidden=!interactions;
+    const caption=interactions?'Interacciones · '+media[channel.value]+' · '+areas[department.value]:options[metric];
     const matched=range?.value==='matched';
     const months=periods.map(p=>matched && p.days.length>common
       ? {...p.cuts?.[common],days:p.days.slice(0,common)} : p);
@@ -348,7 +386,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const values=summed ? raw.map(a=>a.map((_,i)=>strictSum(a.slice(0,i+1)))) : raw;
     const totals=raw.map(strictSum), support=['voice','message'].includes(metric);
     const observed=raw.map(a=>a.filter(Number.isFinite));
-    const partial=combined && totals.some(n=>n===null);
+    const partial=(combined||interactions) && totals.some(n=>n===null);
     const colorFor = name => name==='Genesys' ? 'var(--thor-orange,#e87916)' : 'var(--thor-green,#099884)';
     const segments = months.map((m,j)=>{
       if (!combined) return [];
@@ -381,7 +419,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       }).join('');
       return '<tr><th scope="row">'+title+'</th>'+cells+'<td>'+(outside?'—':change(...pair,rate?' pp':''))+'</td><td>'+(outside||rate?'—':delta(...pair))+'</td></tr>';
     };
-    let rows=row(options[metric]+' · '+(partial?'total completo':'suma diaria'),totals);
+    let rows=row(caption+' · '+(partial?'total completo':'suma diaria'),totals);
     if(metric==='payment' && months.some((m,i)=>Number.isFinite(m.paymentReported) && totals[i]!==m.paymentReported)){
       rows+=row('Cierres · reporte del período',months.map(m=>m.paymentReported??null));
     }
@@ -414,13 +452,13 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       return paths+dots;
     }).join('');
     const ticks=Array.from({length:size},(_,i)=>'<text x="'+x(i)+'" y="268" text-anchor="middle">'+(i+1)+'</text>').join('');
-    const title=options[metric]+(summed?' · acumulado':' · por día');
+    const title=caption+(summed?' · acumulado':' · por día');
     const legend=combined ? '<div class="cuts-key">'+segments.map((spans,j)=>spans.filter(s=>s.total!==null).map(s=>
       '<span><i style="border-top:3px '+(j?'solid':'dashed')+' '+colorFor(s.source)+'"></i>'+names[j]+' · '+s.source+'</span>').join('')).join('')+'</div>'
       : names.map((n,i)=>'<span><b style="color:'+colors[i]+'">'+(i?'━━':'┅┅')+'</b> '+n+'</span>').join('　');
     const note=raw[1].every(Number.isFinite)&&Math.max(...raw[1])>0? 'Máximo diario de '+names[1].toLowerCase()+' · '+format(Math.max(...raw[1]))+' el día '+(raw[1].indexOf(Math.max(...raw[1]))+1):'';
     const header='<div class="cuts-summary">'+names.map((n,i)=>{
-      const missing=combined && totals[i]===null;
+      const missing=(combined||interactions) && totals[i]===null;
       const periodLabel=missing && !observed[i].length ? 'sin registro' :
         missing ? observed[i].length+' de '+raw[i].length+' días · parcial' : 'días 1–'+raw[i].length;
       return '<div style="border-color:'+colors[i]+'"><small>'+n+' · '+periodLabel+'</small><strong>'+format(missing?strictSum(observed[i]):totals[i])+'</strong>'+breakdown(i)+'</div>';
@@ -430,7 +468,11 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const graph='<div style="overflow-x:auto"><svg viewBox="0 0 960 282" role="img" aria-label="'+title+', días 1 al '+size+'" style="width:100%;min-width:'+(size>20?820:700)+'px;height:auto;display:block"><g fill="currentColor" font-size="15" font-weight="500">'+grid+ticks+'<path d="M'+x(size-1)+' 28V242" stroke="currentColor" stroke-dasharray="3 5" opacity=".5"/><text x="'+x(size-1)+'" y="21" text-anchor="end">'+extent+'</text></g>'+lines+'</svg></div>';
     const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
     const info=[];
-    if (combined) {
+    if(interactions){
+      info.push('Fuente: registro diario de Contact Center. Se suman las gestiones por departamento. Un contacto transferido puede generar varias gestiones. THOR se consulta por separado en Indicador.');
+      if(department.value==='admin'||department.value==='all')info.push('Administración reúne las sedes. Instagram se contabiliza aparte de WhatsApp.');
+      if(partial)info.push('Faltan registros en la selección. Se muestran los subtotales disponibles y se omite la variación.');
+    } else if (combined) {
       const mixed=segments.some(s=>s.length>1);
       info.push('Genesys en naranja corresponde al registro diario de Thor del Contact Center.'+(mixed?' DAKSO en verde incluye pruebas. Se usa una sola fuente por día.':''));
       if (mixed && summed) info.push('El acumulado continúa al cambiar de plataforma. El color identifica la fuente de cada día.');
@@ -500,7 +542,7 @@ function installTipificationsV1(currentSnapshot, historySnapshots, cuts) {
   #tipifications-v1{color:var(--ui1-text,inherit)}.tip1-sources{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}.tip1-sources .action{border:1px solid var(--ui1-border,#72899b55);background:var(--card);color:inherit;border-radius:8px;padding:10px 18px}.tip1-sources [aria-pressed=true]{background:var(--ui1-accent,#087e60);border-color:var(--ui1-accent,#087e60);color:#fff}.tip1-scope{display:flex;gap:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.tip1-scope strong{font-size:17px}.tip1-scope span,.tip1-muted{font-size:12px;color:var(--muted,#63748a);line-height:1.6}.tip1-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tip1-filters label,.tip1-search label{display:grid;gap:5px;font-size:12px;min-width:145px;flex:1}.tip1-filters input,.tip1-filters select,.tip1-search input{box-sizing:border-box;min-height:39px;max-width:100%;width:100%;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-filters .action{min-height:39px;margin:0}.tip1-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 20px}.tip1-kpi{display:flex;flex-direction:column;gap:7px;min-width:0}.tip1-kpi>span,.tip1-kpi small{font-size:11px;color:var(--muted,#63748a);line-height:1.5}.tip1-kpi strong{font-size:26px}.tip1-charts{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.tip1-charts>.card{min-width:0}.tip1-bar-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(55px,max-content);gap:10px;align-items:center;margin:13px 0;font-size:12px}.tip1-bar-label{overflow-wrap:anywhere}.tip1-bar-row strong{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;max-width:130px}.tip1-track{height:10px;border-radius:4px;overflow:hidden;background:var(--ui1-border,#72899b33)}.tip1-track>span{display:block;height:100%;border-radius:4px;background:var(--ui1-accent,#12a88a)}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(55px,max-content)}.tip1-search{display:flex;align-items:end;gap:15px;flex-wrap:wrap;margin:0 0 14px}.tip1-search label{max-width:420px}.tip1-search>span{margin-left:auto;font-size:12px;color:var(--muted,#63748a)}.tip1-table-scroll{max-height:520px;overflow:auto;border:1px solid var(--ui1-border,#72899b55);border-radius:9px}.tip1-table-scroll table{width:100%;border-collapse:collapse;font-size:12px}.tip1-table-scroll th,.tip1-table-scroll td{padding:10px 12px;border-bottom:1px solid var(--ui1-border,#72899b55);vertical-align:top}.tip1-table-scroll th[scope=row]{font-weight:500;text-align:left;min-width:170px;max-width:300px;overflow-wrap:anywhere}.tip1-table-scroll thead th{background:var(--ui1-soft,var(--card));position:sticky;top:0;z-index:1}.tip1-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tip1-cell-note{display:block;font-size:10px;color:var(--muted,#63748a);margin-top:4px;overflow-wrap:anywhere}.tip1-quality summary{font-size:14px;font-weight:650;cursor:pointer}.tip1-quality p,.tip1-quality li{font-size:12px;line-height:1.65}.tip1-quality li+li{margin-top:7px}.tip1-empty{padding:22px;line-height:1.6}.tip1-shortcut{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.tip1-shortcut p{font-size:12px;margin:0;color:var(--muted,#63748a)}.tip1-shortcut .action{margin:0}
   .tip1-month-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.tip1-month-card label{display:grid;gap:5px;font-size:12px;min-width:210px}.tip1-month-card select{min-height:39px;border:1px solid var(--ui1-border,#72899b55);border-radius:7px;padding:8px 10px;background:var(--card);color:inherit}.tip1-month-card p{flex:1;min-width:min(100%,240px);margin:0}
   @media(max-width:1100px){.tip1-charts{grid-template-columns:1fr}}@media(max-width:600px){.tip1-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tip1-kpi strong{font-size:22px}.tip1-filters label{min-width:min(100%,160px)}.tip1-bar-row{grid-template-columns:minmax(0,1fr) minmax(80px,max-content)}.tip1-bar-label{grid-column:1/-1}.tip1-day{grid-template-columns:90px minmax(0,1fr) minmax(45px,max-content)}.tip1-day .tip1-bar-label{grid-column:auto}.tip1-scope span{width:100%}.tip1-search label{max-width:none;flex-basis:100%}.tip1-month-card label{width:100%}}
-  #equivalent-cuts{min-width:0}.cuts-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.cuts-controls label{display:grid;gap:5px;min-width:0;font-size:12px;flex:1 1 150px}.cuts-controls label:first-child{flex:3 1 280px}.cuts-controls select{width:100%;min-height:36px;box-sizing:border-box}.cuts-scope{font-size:12px;line-height:1.5;color:var(--ui1-muted,var(--muted,inherit))}.cuts-chart details{margin-top:12px}.cuts-chart summary{cursor:pointer}.cuts-chart details>div{max-height:480px}.cuts-chart svg{display:block;margin-top:8px}
+  #equivalent-cuts{min-width:0}#equivalent-cuts .cuts-controls label[hidden]{display:none!important}#equivalent-cuts .cuts-controls label{flex-basis:168px}#equivalent-cuts .cuts-controls label:first-child{flex:2 1 290px}.cuts-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.cuts-controls label{display:grid;gap:5px;min-width:0;font-size:12px;flex:1 1 150px}.cuts-controls label:first-child{flex:3 1 280px}.cuts-controls select{width:100%;min-height:36px;box-sizing:border-box}.cuts-scope{font-size:12px;line-height:1.5;color:var(--ui1-muted,var(--muted,inherit))}.cuts-chart details{margin-top:12px}.cuts-chart summary{cursor:pointer}.cuts-chart details>div{max-height:480px}.cuts-chart svg{display:block;margin-top:8px}
   .cuts-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.cuts-summary>div{border-left:3px solid var(--ui1-border,#788a99);padding:4px 10px}.cuts-summary small,.cuts-summary strong{display:block}.cuts-summary strong{font-variant-numeric:tabular-nums;font-size:clamp(16px,3vw,27px)}#equivalent-cuts select{max-width:100%;padding:6px}#equivalent-cuts td{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:560px){.cuts-summary{gap:3px}.cuts-summary>div{padding:2px 5px}.cuts-summary small{font-size:10px}}
   .tip1-columns{display:flex;gap:5px;overflow:auto;padding:24px 2px 30px}.tip1-column{height:130px;min-width:38px;flex:1;position:relative;display:flex;align-items:center;justify-content:end;flex-direction:column;border-bottom:1px solid currentColor}.tip1-column i{background:var(--ui1-accent,#087e60);width:65%;border-radius:3px 3px 0 0;flex-shrink:0}.tip1-column b{position:absolute;top:100%;font-size:11px}.tip1-column small{font-size:10px;white-space:nowrap}.tip1-charts select{display:block;max-width:100%;margin:5px 0}
   .tip-pair-legend{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0}.tip-pair-legend i{display:inline-block;width:13px;height:10px;margin-right:6px}.tip-pair-chart{display:flex;gap:10px;overflow:auto;padding:20px 0 32px}.tip-pair-day{flex:1;min-width:92px;display:flex;gap:3px;position:relative;border-bottom:1px solid currentColor}.tip-pair-day b{position:absolute;top:100%;text-align:center;width:100%}.tip-pair-bar{height:135px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}.tip-pair-bar i{width:72%;flex-shrink:0}.tip-pair-bar small{white-space:nowrap;font-size:11px}
