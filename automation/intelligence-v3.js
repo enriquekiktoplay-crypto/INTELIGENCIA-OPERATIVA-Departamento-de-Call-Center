@@ -640,8 +640,9 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   }else if(tail&&tail!==host.lastElementChild)host.append(tail);
   if(page==='Dirección ejecutiva'){
     const cuts=host.querySelector('#equivalent-cuts'),bi=host.querySelector('#tn-bi-v4');
-    if(bi&&host.children[cuts?1:0]!==bi)host.prepend(bi);
     if(cuts&&host.children[0]!==cuts)host.prepend(cuts);
+    if(cuts&&bi&&host.children[1]!==bi)cuts.after(bi);
+    if(!cuts&&bi&&host.children[0]!==bi)host.prepend(bi);
   }
   return true;
 }
