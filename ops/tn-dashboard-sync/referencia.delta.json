@@ -1,12 +1,11 @@
 {
   "add": {
     "path": "esmt-2026-11.enc.json",
-    "sha256": "c24e57cbbd7c21cf3997c7c13f7b65f123c5aa1f0f98e4643776ba623cd8b526"
+    "sha256": "a0c79ac587ee7f56b695be00e6ca077eec9c415ab4cf3e53242e969cd3c8e99f"
   },
   "keep": [
     "automation/secure-loaders-v1.js",
     "thor-duration-history.enc.json"
   ],
-  "remove": [],
-  "note": "Patch instructions only, not the private full referencia.json; SHA-256 applies to the repaired encrypted invoice on this branch."
+  "remove": []
 }

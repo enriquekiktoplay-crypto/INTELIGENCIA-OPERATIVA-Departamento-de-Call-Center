@@ -241,11 +241,11 @@ function installBIStyleV4(){
   main.ui1-main .ui1-header h2{font-weight:760;font-size:clamp(21px,2.5vw,30px);letter-spacing:-.035em}
   main.ui1-main #content>.card{border-radius:15px}
   main.ui1-main #content .kpi strong{font-size:clamp(23px,2.1vw,32px);letter-spacing:-.035em}
-  #tn-bi-v4,#tn-capacity-v4{min-width:0;display:grid;gap:16px;margin:0 0 22px;color:var(--ui1-text);font-variant-numeric:tabular-nums}
-  #tn-bi-v4 .card,#tn-capacity-v4 .card{margin:0;min-width:0;padding:19px;border-radius:14px}
-  #tn-bi-v4 h3,#tn-capacity-v4 h3{font-size:17px;font-weight:730;letter-spacing:-.025em;margin:0 0 5px}
-  #tn-bi-v4 h4,#tn-capacity-v4 h4{font-size:14px;line-height:1.4;margin:0 0 7px;color:var(--ui1-text)}
-  #tn-bi-v4 p,#tn-capacity-v4 p{font-size:12px;line-height:1.6;color:var(--ui1-muted);margin:6px 0 10px}
+  #tn-bi-v4,#tn-exec-voice,#tn-capacity-v4{min-width:0;display:grid;gap:16px;margin:0 0 22px;color:var(--ui1-text);font-variant-numeric:tabular-nums}
+  #tn-bi-v4 .card,#tn-exec-voice .card,#tn-capacity-v4 .card{margin:0;min-width:0;padding:19px;border-radius:14px}
+  #tn-bi-v4 h3,#tn-exec-voice h3,#tn-capacity-v4 h3{font-size:17px;font-weight:730;letter-spacing:-.025em;margin:0 0 5px}
+  #tn-bi-v4 h4,#tn-exec-voice h4,#tn-capacity-v4 h4{font-size:14px;line-height:1.4;margin:0 0 7px;color:var(--ui1-text)}
+  #tn-bi-v4 p,#tn-exec-voice p,#tn-capacity-v4 p{font-size:12px;line-height:1.6;color:var(--ui1-muted);margin:6px 0 10px}
   #tn-bi-v4 .bi-hero,#tn-capacity-v4 .bi-hero{padding:23px 25px;border:1px solid #345675;border-radius:16px;background:linear-gradient(115deg,#122b46,#1e4767);color:#fff;display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}
   #tn-bi-v4 .bi-hero h3,#tn-capacity-v4 .bi-hero h3{color:#fff;font-size:clamp(22px,2.7vw,30px);line-height:1.14;margin:5px 0 9px}
   #tn-bi-v4 .bi-hero p,#tn-capacity-v4 .bi-hero p{color:#c7dbee;margin:0;font-size:13px}
@@ -300,8 +300,8 @@ function installBIStyleV4(){
   #tn-intelligence-v3 .iv3-metric strong{font-size:clamp(23px,2.2vw,31px);letter-spacing:-.04em}
   #tn-intelligence-v3 .iv3-bar i{background:#347eae}
   @media(max-width:1150px){.bi-two{grid-template-columns:1fr}.bi-hours{grid-template-columns:repeat(8,minmax(0,1fr))}}
-  @media(max-width:600px){#tn-bi-v4 .card,#tn-capacity-v4 .card{padding:13px}.bi-filterbar{gap:7px}.bi-field{min-width:min(130px,100%)}.bi-hours{grid-template-columns:repeat(6,minmax(0,1fr))}.bi-cell{min-height:40px}.bi-cell strong{font-size:10px}.bi-cell small{font-size:9px}.bi-channel{grid-template-columns:78px minmax(40px,1fr) 95px}}
-  @media print{#tn-bi-v4,#tn-capacity-v4{gap:9px}.bi-hero{background:none!important;color:#17283c!important;border-color:#536b80!important}.bi-hero h3,.bi-hero p,.bi-eyebrow,.bi-stamp small{color:#17283c!important}.bi-links,.bi-btn{display:none!important}.bi-grid,.bi-cal,.bi-hours,.bi-channel{break-inside:avoid}.bi-two{display:block}.bi-two>.card{margin:10px 0!important}.bi-cell,.bi-daypair span,.bi-track i{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+  @media(max-width:600px){#tn-bi-v4 .card,#tn-exec-voice .card,#tn-capacity-v4 .card{padding:13px}.bi-filterbar{gap:7px}.bi-field{min-width:min(130px,100%)}.bi-hours{grid-template-columns:repeat(6,minmax(0,1fr))}.bi-cell{min-height:40px}.bi-cell strong{font-size:10px}.bi-cell small{font-size:9px}.bi-channel{grid-template-columns:78px minmax(40px,1fr) 95px}}
+  @media print{#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4{gap:9px}.bi-hero{background:none!important;color:#17283c!important;border-color:#536b80!important}.bi-hero h3,.bi-hero p,.bi-eyebrow,.bi-stamp small{color:#17283c!important}.bi-links,.bi-btn{display:none!important}.bi-grid,.bi-cal,.bi-hours,.bi-channel{break-inside:avoid}.bi-two{display:block}.bi-two>.card{margin:10px 0!important}.bi-cell,.bi-daypair span,.bi-track i{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
   `;
   document.head.append(style);
 }
@@ -437,6 +437,7 @@ function renderCapacityBIV4(host,snapshot,staff){
 }
 function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
+  if(periodValue!=='latest')renderWhatsappPulseBIV4(section,snapshot);
   const hero=n('div','bi-hero'),intro=n('div'),stamp=n('div','bi-stamp');
   intro.append(n('div','bi-eyebrow','Thundernet · Inteligencia operativa'),n('h3','','Panorama del Contact Center'),n('p','','Decisiones de servicio, demanda y automatización en una vista.'));
   stamp.append(n('small','','Último corte disponible'),n('strong','',fmt.stamp(snapshot.date)),n('small','',snapshot.loadStatus==='baseline'?'Respaldo · verificar vigencia':'Datos de cierre · hora Venezuela'));hero.append(intro,stamp);section.append(hero);
@@ -509,7 +510,15 @@ function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   if(!insights.alerts.length)alert.append(n('p','','No se detectaron advertencias con estas reglas.'));
   for(const a of insights.alerts){const line=n('div','bi-alertline');line.append(n('strong','',a.title),n('p','',a.detail));alert.append(line)}
   alert.append(biBtnV4('Abrir control de información',()=>navigate('Control de información')));section.append(alert);
-  renderVoicePlanningV1(section,snapshot);renderWhatsappPulseBIV4(section,snapshot);renderDemandBIV4(section,snapshot,periodValue);host.prepend(section);
+  if(periodValue==='latest')renderVoicePlanningV1(section,snapshot);
+  if(periodValue==='latest')renderWhatsappPulseBIV4(section,snapshot);
+  renderDemandBIV4(section,snapshot,periodValue);
+  if(periodValue!=='latest'){
+    const tail=n('section');tail.id='tn-exec-voice';
+    renderVoicePlanningV1(tail,snapshot);
+    host.append(tail);
+  }
+  host.prepend(section);
 }
 
 /* Erlang C: planning model for an isolated inbound voice queue, not a routing command. */
@@ -614,6 +623,8 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
   installBIStyleV4();
   const executive=page==='Dirección ejecutiva'||String(page).startsWith('Último corte'),capacity=page==='Personal'||page==='Personal de Soporte';
   const old=host.querySelector('#tn-bi-v4'),sim=host.querySelector('#tn-capacity-v4');
+  const tail=host.querySelector('#tn-exec-voice');
+  if(!executive)tail?.remove();
   if(!executive)old?.remove();if(!capacity)sim?.remove();
   if(capacity){if(!sim)renderCapacityBIV4(host,snapshot,staff);return true;}
   if(!executive){
@@ -623,7 +634,16 @@ function renderIntelligenceBIV4(snapshot,host,page,periodValue,navigate,staff){
     return false;
   }
   const scope=String(page).startsWith('Último corte')?'latest':String(periodValue);
-  if(old?.dataset.scope===scope)return true;old?.remove();
-  renderExecutiveBIV4(host,snapshot,scope,navigate);return true;
+  if(old?.dataset.scope!==scope){
+    tail?.remove();old?.remove();
+    renderExecutiveBIV4(host,snapshot,scope,navigate);
+  }else if(tail&&tail!==host.lastElementChild)host.append(tail);
+  if(page==='Dirección ejecutiva'){
+    const cuts=host.querySelector('#equivalent-cuts'),bi=host.querySelector('#tn-bi-v4');
+    if(cuts&&host.children[0]!==cuts)host.prepend(cuts);
+    if(cuts&&bi&&host.children[1]!==bi)cuts.after(bi);
+    if(!cuts&&bi&&host.children[0]!==bi)host.prepend(bi);
+  }
+  return true;
 }
 if(typeof module==='object'&&module.exports)Object.assign(module.exports,{erlangVoiceStatsV1,erlangVoicePlanV1,voiceAlertV1,voiceRowV1,renderVoicePlanningV1,observedMetricsBIV4,coverageNoteBIV4,observedTextBIV4,departmentBIV4,siteBIV4,selectQueuesBIV4,metricsBIV4,referenceStatusBIV4,staffingScenarioBIV4,demandCalendarBIV4,matchedDemandBIV4,renderIntelligenceBIV4});
