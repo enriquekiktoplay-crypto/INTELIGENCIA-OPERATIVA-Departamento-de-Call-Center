@@ -308,7 +308,17 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const picker = select('Indicador');
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
   picker.value = activeMetric();
-  let channel,department;
+  let channel,department,site;
+  const siteData=cuts?.channelCuts?.sites;
+  const sites=[...new Set(keys.flatMap(k=>Object.keys(siteData?.[k]||{})))].sort((a,b)=>a.localeCompare(b,'es'));
+  const siteLabel=name=>name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  function siteCount(date,name){
+    const record=siteData?.[date.slice(0,7)]?.[name];
+    if(!record)return null;
+    const index=Number(date.slice(-2))-1;
+    const series=channel.value==='all'?Object.values(record):[record[channel.value]];
+    return strictSum(series.map(days=>days?.[index]));
+  }
   const areaButtons=[];
   if(available){
     channel=select('Medio');
@@ -327,6 +337,11 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
       input.value=Object.hasOwn(labels,selected)?selected:'all';
     }
     fill(channel,media,choice.channel);
+    if(sites.length){
+      site=select('Sede');
+      fill(site,{all:'Todas las sedes',...Object.fromEntries(sites.map(name=>[name,name]))},choice.site);
+      site.onchange=()=>{choice.site=site.value;draw()};
+    }
     const supports=(id,medium)=>id==='all'||keys.some(k=>
       Object.entries(registry?.[k]||{}).some(([key,group])=>(medium==='all'||medium===key)&&Object.hasOwn(group,id)));
     for(const [id,name] of Object.entries(areas)){
@@ -366,6 +381,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
         const period=registry?.[day.date.slice(0,7)];
         if(!period)return null;
         const group=department.value;
+        if(group==='admin'&&site&&site.value!=='all')return siteCount(day.date,site.value);
         const list=channel.value==='all'?['wa','voice','email','social']:[channel.value];
         const values=[];
         for(const key of list){
@@ -407,9 +423,12 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const interactions=metric==='interactions';
     if(available){
       channel.parentElement.hidden=!interactions;
+      if(site)site.parentElement.hidden=!interactions||department.value!=='admin';
       for(const {button,id} of areaButtons)button.setAttribute('aria-pressed',String(interactions&&department.value===id));
     }
-    const caption=interactions?'Interacciones · '+media[channel.value]+' · '+areas[department.value]:options[metric];
+    const administrative=interactions&&department.value==='admin'&&site;
+    const selectedSite=administrative&&site.value!=='all'?site.value:'';
+    const caption=interactions?'Interacciones · '+media[channel.value]+' · '+areas[department.value]+(selectedSite?' · '+siteLabel(selectedSite):''):options[metric];
     const matched=range?.value==='matched';
     const months=periods.map(p=>matched && p.days.length>common
       ? {...p.cuts?.[common],days:p.days.slice(0,common)} : p);
@@ -502,7 +521,13 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const info=[];
     if(interactions){
       info.push('Fuente: registro diario de Contact Center. Se suman las gestiones por departamento. Un contacto transferido puede generar varias gestiones. THOR se consulta por separado en Indicador.');
-      if(department.value==='admin'||department.value==='all')info.push('Administrativo reúne todas las sedes. Instagram se contabiliza aparte de WhatsApp.');
+      if(administrative){
+        info.push('Cada sede suma los medios registrados. N/D indica que la sede no tiene un registro para el medio o período elegido.');
+        if(channel.value==='all'){
+          const missing=sites.filter(name=>(!selectedSite||name===selectedSite)&&keys.some(k=>siteData[k]?.[name]&&!siteData[k][name].email));
+          if(missing.length)info.push('Sin desglose de correo para '+missing.map(siteLabel).join(' y ')+'.');
+        }
+      }else if(department.value==='all'||department.value==='admin')info.push('Administrativo reúne todas las sedes. Instagram se contabiliza aparte de WhatsApp.');
       if(partial)info.push('Faltan registros en la selección. Se muestran los subtotales disponibles y se omite la variación.');
     } else if (combined) {
       const mixed=segments.some(s=>s.length>1);
@@ -516,9 +541,11 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     } else if (historical && periods.some(p=>p.genesysUnavailable)) {
       info.push('No se pudo cargar la serie histórica de Genesys. Se muestra el indicador seleccionado sin combinar fuentes.');
     }
+    const siteSummary=administrative&&!selectedSite?'<h4>Comparación por sede · '+media[channel.value]+'</h4>'+
+      table('Sede',sites.map(name=>row(siteLabel(name),months.map(m=>strictSum(m.days.map(day=>siteCount(day.date,name)))))).join('')):'';
     chart.innerHTML=header+scope+'<div style="font-size:16px;margin:14px 0 6px"><strong>'+title+'</strong>　'+legend+'</div>'+graph+
       (note?'<p>'+note+'</p>':'')+info.map(t=>'<p class="cuts-scope">'+t+'</p>').join('')+
-      table('Indicador',rows)+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]],false,i)).join(''))+'</details>';
+      table('Indicador',rows)+siteSummary+'<small>Hora de Caracas · N/D indica datos no disponibles.'+(unequal?' El guion (—) indica que el día no existe en ese mes.':'')+(support?' Las tasas se comparan en puntos porcentuales (pp).':'')+'</small><details><summary>Valores '+(summed?'acumulados':'diarios')+'</summary>'+table('Día',Array.from({length:size},(_,i)=>row(i+1,[values[0][i],values[1][i]],false,i)).join(''))+'</details>';
     if(metric==='thorRegister'){
       const note=document.createElement('p');
       const differences=months.flatMap((m,i)=>Number.isFinite(m.registerReported) && m.registerReported!==totals[i]
