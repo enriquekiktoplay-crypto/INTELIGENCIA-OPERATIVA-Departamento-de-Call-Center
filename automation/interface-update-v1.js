@@ -762,7 +762,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
-      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4')) return;
+      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta')) return;
       const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
       let wrap = table.parentElement;
       if (!wrap.classList.contains('tablewrap') && !wrap.classList.contains('thorv2-table') && !wrap.classList.contains('ui1-table-scroll')) {wrap = node('div','tablewrap');table.replaceWith(wrap);wrap.append(table);}
@@ -810,7 +810,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
 
   function decorateControls() {
     Array.from(host.querySelectorAll('select,input')).forEach((control, idx) => {
-      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4')) return;
+      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta')) return;
       if (!control.id) control.id='ui1-field-'+slug(currentPage)+'-'+idx;
       const label=control.closest('label');if(label){label.htmlFor=control.id;const textLabel=label.cloneNode(true);textLabel.querySelectorAll('select,input,button').forEach(el=>el.remove());const name=textLabel.textContent.trim().replace(/\s+/g,' ');if(name&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby'))control.setAttribute('aria-label',name);const parent=label.parentElement;if(parent&&parent.querySelectorAll('label select,label input').length>1)parent.classList.add('ui1-filters');}
       if (!label && !control.getAttribute('aria-label') && !document.querySelector('label[for="'+control.id+'"]')) control.setAttribute('aria-label',control.getAttribute('placeholder')||'Filtro de '+currentPage);
@@ -1453,6 +1453,102 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   gc1Style.textContent='#gc1-layout{display:flex;flex-direction:column;gap:20px;min-width:0;margin:14px 0 24px}#gc1-layout .gc1-intro{padding:20px 22px;border-radius:14px;border:1px solid #72899b55;background:linear-gradient(125deg,rgba(35,119,134,.10),transparent)}#gc1-layout .gc1-kicker{font-size:.68rem;letter-spacing:.12em;font-weight:750;color:var(--teal,#237786);margin:0 0 7px}#gc1-layout .gc1-intro h2{font-size:clamp(1.2rem,2.5vw,1.75rem);margin:0 0 8px}#gc1-layout .gc1-intro>p:last-child{font-size:.84rem;line-height:1.55;margin:0;opacity:.85}#gc1-layout .gc1-links{display:flex;gap:8px;flex-wrap:wrap}#gc1-layout .gc1-link{border:1px solid #72899b66;border-radius:999px;padding:9px 13px;font-size:.82rem;font-weight:650;text-decoration:none;color:inherit}#gc1-layout .gc1-link:hover,#gc1-layout .gc1-link:focus-visible{border-color:var(--teal,#237786);outline-offset:2px}#gc1-layout .gc1-section{display:flex;flex-direction:column;gap:12px;min-width:0;scroll-margin-top:25px}#gc1-layout .gc1-section-head{border-bottom:1px solid #72899b55;padding:0 2px 10px}#gc1-layout .gc1-section-head h3{font-size:1.04rem;margin:0 0 4px}#gc1-layout .gc1-section-head p{font-size:.8rem;line-height:1.5;margin:0;opacity:.76}#gc1-layout .gc1-section>.card{margin:0;min-width:0}#gc1-layout .gc1-section .tablewrap{max-width:100%;overflow-x:auto}#gc1-layout .gc1-section .grid{gap:12px}@media(max-width:620px){#gc1-layout .gc1-intro{padding:16px}#gc1-layout .gc1-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#gc1-layout .gc1-link{font-size:.76rem;padding:9px;text-align:center}}';
   document.head.append(gc1Style);
 
+  function metaComparison(){
+    const data=snapshot?.metaDailyV1, old=host.querySelector('#tn-meta');
+    if(currentPage!=='WhatsApp'||host.querySelector('#adminForm42')||!data?.months?.length){old?.remove();return;}
+    if(old && old.dataset.period===periodControl.value)return;
+    old?.remove();
+    const panel=node('section','card');
+    panel.id='tn-meta';panel.dataset.period=periodControl.value;
+    const months=data.months.slice().reverse(),names='Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
+    const name=m=>names[m.month-1],last=m=>m.start+m.days.length-1;
+    const fmt=n=>n.toLocaleString('es-VE'), sum=a=>a.reduce((s,v)=>s+v,0);
+    const selected=periodControl.options[periodControl.selectedIndex]?.textContent||'';
+    const first=months.find(m=>selected.includes(name(m)))||months[0];
+    const options=months.map(m=>`<option value="${m.month}">${name(m)}</option>`).join('');
+    panel.innerHTML=`<style>
+      #tn-meta{min-width:0;grid-column:1/-1;color:var(--ui1-text);margin-bottom:16px}
+      #tn-meta p{font-size:13px;color:var(--ui1-muted);line-height:1.55;margin:7px 0 14px}
+      #tn-meta .mc-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
+      #tn-meta label{display:flex;align-items:center;gap:7px;font-size:13px}
+      #tn-meta select{width:auto;min-width:110px;padding:7px;background:var(--ui1-surface);color:inherit;border:1px solid var(--ui1-border);border-radius:8px}
+      #tn-meta input{width:17px;height:17px;accent-color:var(--ui1-accent)}
+      #tn-meta .mc-kpi{flex:1 1 150px;background:var(--ui1-soft);border-radius:10px;padding:12px;font-size:13px}
+      #tn-meta strong{display:block;font-size:21px;margin-top:4px}
+      #tn-meta .mc-scroll{overflow:auto;max-width:100%}
+      #tn-meta svg{display:block;width:100%;min-width:720px;height:auto;font-size:12px;color:var(--ui1-muted)}
+      #tn-meta summary{font-weight:600;cursor:pointer;padding:10px 0}
+      #tn-meta i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+      #tn-meta .mc-detail{font-size:13px;min-height:24px}
+      #tn-meta table{width:100%;white-space:nowrap;font-size:13px}
+      #tn-meta td,#tn-meta th{text-align:right;padding:8px}
+      #tn-meta td:first-child,#tn-meta th:first-child{text-align:left}
+    </style>
+    <h3>Mensajes de Meta por día · ${data.year}</h3>
+    <p>Servicio · Estimaciones obtenidas de las curvas de SocialHub y ajustadas al total de servicio de cada captura. Los días sin registro quedan en blanco.</p>
+    <div class="mc-row"><label>Mes <select>${options}</select></label><label>Comparar con <select>${options}</select></label><label><input type="checkbox"> Mostrar todos los meses</label></div>
+    <div class="mc-results"></div>
+    <details><summary>Totales por categoría según las capturas</summary>
+    <p>Las demás categorías solo se distinguen en los totales del período. Los cortes parciales no representan cierres mensuales.</p>
+    <div class="mc-scroll"><table><thead><tr><th>Mes</th><th>Días</th><th>Servicio</th><th>Marketing</th><th>Utility</th><th>Autenticación</th><th>Total</th></tr></thead><tbody>${months.map(m=>`<tr><td>${name(m)}</td><td>${m.start}–${last(m)}${m.partial?' (último parcial)':''}</td>${[...m.counts,sum(m.counts)].map(n=>'<td>'+fmt(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div></details>`;
+    const [a,b]=panel.querySelectorAll('select'), all=panel.querySelector('input'), out=panel.querySelector('.mc-results');
+    a.value=first.month;b.value=(months[months.indexOf(first)+1]||months[0]).month;
+    const colors=['#0d9c79','#4785e5','#e78325','#aa63d3','#ce5073','#109abd','#968229','#657988','#a05b40'];
+    function draw(){
+      const [left,right]=[a,b].map(s=>months.find(m=>m.month===+s.value));
+      const lines=all.checked?months:[left,right];
+      const start=Math.max(left.start,right.start), end=Math.min(...[left,right].map(m=>last(m)-Number(m.partial)));
+      const [x,y]=[left,right].map(m=>sum(m.days.slice(start-m.start,end-m.start+1)));
+      const max=Math.max(...lines.flatMap(m=>m.days)),step=Math.max(1000,Math.ceil(max/5000)*1000);
+      const X=d=>62+(d-1)*27,Y=n=>246-n/step*44;
+      const kpi=(label,value)=>`<div class="mc-kpi">${label}<strong>${value}</strong></div>`;
+      let plot='';
+      for(let i=0;i<=5;i++){
+        const h=Y(i*step);
+        plot+=`<path d="M62 ${h}H872" stroke="var(--ui1-border)"/><text x="54" y="${h+4}" text-anchor="end" fill="currentColor">${i?fmt(i*step/1000)+' mil':'0'}</text>`;
+      }
+      for(let d=1;d<=31;d++)plot+=`<text x="${X(d)}" y="268" text-anchor="middle" fill="currentColor">${d}</text>`;
+      lines.forEach((m,i)=>{
+        const pts=m.days.map((v,j)=>[X(j+m.start),Y(v)]);
+        plot+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${colors[i]}" stroke-width="${all.checked?1.9:2.7}" stroke-linejoin="round" ${!all.checked&&i?'stroke-dasharray="6 3"':''}/>`;
+        pts.forEach(([cx,cy],j)=>{
+          const partial=m.partial&&j===pts.length-1;
+          plot+=`<circle cx="${cx}" cy="${cy}" r="${partial?4:all.checked?1.6:2.7}" fill="${partial?'var(--ui1-surface)':colors[i]}" stroke="${colors[i]}" stroke-width="1.5"/>`;
+        });
+      });
+      const tag=(i,t)=>`<span><i style="background:${colors[i]}"></i>${t}</span>`;
+      out.innerHTML=`<p>Comparación estimada del ${start} al ${end} · Solo días completos en ambos meses seleccionados</p>
+        <div class="mc-row">${kpi(name(left),'≈ '+fmt(x))}${kpi(name(right),'≈ '+fmt(y))}${kpi('Variación frente a '+name(right),y?((x>y?'+':'')+((x/y-1)*100).toFixed(1).replace('.',',')+' %'):'—')}</div>
+        <div class="mc-row mc-detail">${lines.map((m,i)=>tag(i,name(m)+' · '+m.start+'–'+last(m)+(m.partial?' (último día parcial)':''))).join('')}</div>
+        <div class="mc-scroll"><svg viewBox="0 0 900 285" role="img" aria-label="Mensajes de servicio estimados por día del mes">${plot}<path stroke="currentColor" opacity=".45" stroke-dasharray="3 3" class="mc-guide"/></svg></div>
+        <label>Día del mes <select>${Array.from({length:31},(_,j)=>'<option>'+(j+1)+'</option>').join('')}</select></label><div class="mc-row mc-detail mc-read" aria-live="polite"></div>
+        <p>Desliza el cursor o selecciona un día para consultar los valores. El círculo vacío indica un día parcial.</p>`;
+      const day=out.querySelector('select'),svg=out.querySelector('svg');
+      function inspect(d){
+        day.value=d;
+        svg.querySelector('.mc-guide').setAttribute('d','M'+X(d)+' 20V246');
+        out.querySelector('.mc-read').innerHTML=lines.map((m,i)=>{
+          const v=m.days[d-m.start];
+          return tag(i,name(m)+' · '+(v==null?'Sin dato':'≈ '+fmt(v)+(m.partial&&d===last(m)?' (parcial)':'')));
+        }).join('');
+      }
+      day.onchange=()=>inspect(+day.value);
+      svg.onpointermove=svg.onpointerdown=e=>{
+        const r=svg.getBoundingClientRect();
+        inspect(Math.max(1,Math.min(31,1+Math.round(((e.clientX-r.left)*900/r.width-62)/27))));
+      };
+      inspect(end);
+    }
+    for(const [ctrl,other] of [[a,b],[b,a]])ctrl.onchange=()=>{
+      if(ctrl.value===other.value)other.value=months.find(m=>m.month!==+ctrl.value).month;
+      draw();
+    };
+    all.onchange=draw;draw();
+    const empty=host.querySelector('#ui1-empty-state');
+    if(empty && months.some(m=>selected.includes(name(m))))empty.remove();
+    host.prepend(panel);
+  }
+
   function refresh() {
     integrateStateFilters();
     scheduled=false;
@@ -1487,6 +1583,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if(biRendered)host.querySelector('#tn-intelligence-v3')?.remove();
     else if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
     organizeGenesysCloud();
+    metaComparison();
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
@@ -1496,11 +1593,11 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
-    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4'))return;
+    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
