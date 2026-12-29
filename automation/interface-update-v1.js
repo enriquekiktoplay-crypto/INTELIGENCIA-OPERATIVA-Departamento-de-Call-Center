@@ -1233,7 +1233,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     products.append(node('summary','','Productos asignados y criterio de conteo'));
     licenses.forEach(k=>tags.append(node('span','pp-tag',sku(k)+' · '+bySku(k))));
     products.append(tags,caption('Área declarada corresponde al campo departamento del perfil de Genesys. El directorio conserva la división y el cargo originales. Las licencias se validan por identificador de usuario. Los complementos pueden coincidir en una cuenta. Estas asignaciones no determinan la facturación ni el total de empleados.'));
-    root.append(stats);
+    root.append(stats,split,directory);
     if(supportData){
       const people=supportData.rows.slice().sort((a,b)=>collate(a[0],b[0]));
       const panel=node('section','card'),bar=heading('Personal de Soporte');
@@ -1266,7 +1266,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       for(const el of [name,site,position])el.addEventListener(el===name?'input':'change',()=>{details.open=true;drawSupport();});
       drawSupport();root.append(panel);
     }else if(staff.supportUnavailable)root.append(caption('No se pudo abrir el directorio de Soporte. Se muestra la matriz histórica.'));
-    root.append(split,directory,products);
+    root.append(products);
     if(matrix.length){
       const support=node('details','card');support.append(node('summary','','Referencia histórica · Equipos y jornadas de Soporte'));
       support.append(caption('Matriz interna de referencia. Las personas registradas y las cuentas con licencia son conteos independientes.'));
