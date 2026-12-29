@@ -1445,6 +1445,30 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   function organizeGenesysCloud() {
     if(currentPage!=='Genesys Cloud')return;
     if(host.querySelector('#adminForm42'))return;
+    // The queue report mixes plain chart containers with table cards.
+    // Match the title prefix so monthly and accumulated views keep their own cut.
+    const priorities=['rendimiento de colas','ofertas y contestadas por departamento','comparacion por canal'];
+    const report=new Map();
+    for(const heading of host.querySelectorAll('h3,h2')){
+      const title=normalizeText(heading.textContent).trim();
+      const key=priorities.find(prefix=>title===prefix||title.startsWith(prefix+' ·'));
+      if(!key||report.has(key))continue;
+      const block=heading.closest('.card')||heading.parentElement;
+      if(block&&block!==host)report.set(key,block);
+    }
+    const ordered=priorities.map(key=>report.get(key)).filter(Boolean);
+    if(ordered.length&&new Set(ordered).size===ordered.length){
+      const parent=ordered[0].parentElement;
+      if(parent&&ordered.every(block=>block.parentElement===parent)){
+        let cursor=parent.firstElementChild;
+        while(cursor&&['ui1-section-links','quality-notice-v2','ui1-view-context'].includes(cursor.id))cursor=cursor.nextElementSibling;
+        for(const block of ordered){
+          if(block!==cursor)parent.insertBefore(block,cursor);
+          cursor=block.nextElementSibling;
+        }
+        return;
+      }
+    }
     if(host.querySelector(':scope > #gc1-layout'))return;
     const cards=Array.from(host.children).filter(el=>el.classList?.contains('card') && !el.id?.startsWith('tn-bi-'));
     if(cards.length<3)return;
@@ -1610,7 +1634,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     personnelPanel();
     departmentSLA();
     if (!host.querySelector('#tn-people')) {
-      showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage)sectionLinks();
+      showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage&&currentPage!=='Genesys Cloud')sectionLinks();
     }
     let biRendered=false;
     try {
@@ -1627,6 +1651,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if(biRendered)host.querySelector('#tn-intelligence-v3')?.remove();
     else if(typeof renderIntelligenceV3==='function')renderIntelligenceV3(snapshot,host,currentPage,periodControl.value,name=>show(name));
     organizeGenesysCloud();
+    if(currentPage==='Genesys Cloud')sectionLinks();
     metaComparison();
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
