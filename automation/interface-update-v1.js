@@ -115,7 +115,9 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   #tn-roster .tn-short{display:none}
   @media(max-width:850px){#tn-roster .tn-cal{gap:3px}#tn-roster .tn-date{padding:6px 2px;justify-items:center;font-size:12px}#tn-roster .tn-date strong{font-size:14px}#tn-roster .tn-date small{font-size:11px}#tn-roster .tn-full{display:none}#tn-roster .tn-short{display:inline}#tn-roster .tn-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
   @media print{#tn-roster .tn-date{padding:5px}#tn-roster .tn-groups{grid-template-columns:repeat(3,1fr)}#tn-roster .tn-cal{break-inside:avoid}#tn-roster .tn-date.tn-mark small{font-weight:800;text-decoration:underline}}
-  #tn-roster section[hidden]{display:none!important}\n  #tn-roster .tn-months{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+  #tn-roster details{margin-top:14px}
+  #tn-roster summary{cursor:pointer;font-weight:600}
+  #tn-roster [hidden]{display:none!important}\n  #tn-roster .tn-months{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
   #tn-roster .tn-month{background:var(--ui1-soft);color:var(--ui1-text);padding:7px 12px;border:1px solid var(--ui1-border);border-radius:7px;font:inherit;cursor:pointer}
   #tn-roster .tn-month[aria-pressed=true],#tn-roster .tn-month:is(:focus-visible,:hover){color:var(--ui1-accent);border-color:var(--ui1-accent);font-weight:650}
   #tn-roster .tn-cal{display:grid;gap:12px;margin-top:14px}
@@ -897,19 +899,10 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       info.replaceChildren(node('strong','tn-hot',full(iso)));
       if(week)info.append(node('span','tn-range','Guardia del '+range(week)));
       updateRoster(iso);
-      if(januaryDay(iso)){
-        const teamNames=january.teams[team];
-        info.append(leaders(week));
-        info.append(node('p','','Equipo '+team),
-          node('p','','Chats · '+teamNames.slice(1,8).join(', ')),
-          node('p','','Llamadas · '+teamNames.slice(8).join(', ')),
-          node('p','','Noche '+day.night+' · '+january.teams[day.night].join(', ')),
-          node('p','','Jornada de las 7 a. m. · '+january.teams.am.join(', ')));
-        return;
-      }
+      const members=januaryDay(iso)?january.teams:teams;
       info.append(leaders(week));
-      if(team)info.append(node('p','',day?'Equipo '+team+' · '+teams[team].join(', '):'Equipo '+team+' · Guardia semanal de noviembre'));
-      if(day)info.append(node('p','','Noche '+day.night+' · '+teams[day.night].join(', ')));
+      if(team)info.append(node('p','',day?'Equipo '+team+' · '+members[team].join(', '):'Equipo '+team+' · Guardia semanal de noviembre'));
+      if(day)info.append(node('p','','Noche '+day.night+' · '+members[day.night].join(', ')));
       else info.append(node('p','tn-muted','Turno nocturno sin programación disponible para esta fecha.'));
     }
     function weekRow(first){
@@ -959,7 +952,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const starts=new Set(dates.map(iso=>addDays(iso,-((new Date(iso+'T12:00:00Z').getUTCDay()+1)%7))));
       for(const first of starts)weekRow(first);
       const jan=month==='2027-01'&&january;
-      hint.textContent=standardHint+(jan?' Los turnos del 1 al 3 se mantienen según el calendario de diciembre. La rotación semanal se dedujo del cronograma de enero y se muestra hasta el 31.':'');
+      hint.textContent=standardHint;
       select(controls.has(preferred)?preferred:dates.includes(today)?today:jan?'2027-01-04':dates[0]);
     }
     for(const month of months){
@@ -984,11 +977,14 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       body.append(row);weekRows.push([row,w]);
     }
     guard.append(table);
+    const rotationNote=node('p','tn-muted','Los turnos del 1 al 3 de enero corresponden al calendario de diciembre. La rotación semanal se dedujo del cronograma de enero y se muestra hasta el 31.');
+    guard.append(rotationNote);
     const roster=section('Integrantes por jornada · Diciembre');
     const rosterTitle=roster.children[0];
     let lastRoster=null;
     function updateRoster(iso){
       const jan=januaryDay(iso);
+      rotationNote.hidden=visibleMonth!=='2027-01';
       for(const [row,w] of weekRows)row.hidden=visibleMonth==='2027-01'?w.end<'2027-01-01':w.sat>='2027-01-01';
       if(lastRoster===jan)return;
       lastRoster=jan;
@@ -998,14 +994,23 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         const title=k==='am'?'Jornada de las 7 a. m.':(k==='1'||k==='2'?'Noche ':'Equipo ')+k;
         const group=node('div','tn-group'),list=node('ul');
         group.append(node('strong','',title+' · '+members[k].length),list);
-        members[k].forEach((name,i)=>{
-          if(jan&&['A','B','C'].includes(k)&&[0,1,8].includes(i))list.append(node('li','tn-hot',i===0?'Nivel 2':i===1?'Chats':'Llamadas'));
-          list.append(node('li','',name));
-        });
+        for(const name of members[k])list.append(node('li','',name));
         columns.append(group);
       }
       rosterTitle.textContent='Integrantes por jornada · '+(jan?'Enero 2027':'Diciembre 2026');
       roster.replaceChildren(rosterTitle,columns);
+      if(jan){
+        const detail=node('details');
+        detail.append(node('summary','tn-hot','Ver funciones por equipo y jornada de las 7 a. m.'));
+        for(const k of ['A','B','C']){
+          const names=members[k];
+          detail.append(node('h4','','Equipo '+k),node('p','','Nivel 2 · '+names[0]),
+            node('p','','Chats · '+names.slice(1,8).join(', ')),
+            node('p','','Llamadas · '+names.slice(8).join(', ')));
+        }
+        detail.append(node('p','','Jornada de las 7 a. m. · '+members.am.join(', ')));
+        roster.append(detail);
+      }
     }
     showMonth(initial.slice(0,7),initial);
     const context=host.querySelector('#ui1-view-context');
