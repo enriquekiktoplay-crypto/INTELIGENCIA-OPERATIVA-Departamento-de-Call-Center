@@ -1105,7 +1105,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const names=typeof roster!=='undefined'&&roster?roster:{};
     const stats=node('div','pp-stats');
     for (const [label,value,detail] of [
-        ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+staff.excluded+' eliminadas excluidas'],
+        ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+(Number.isInteger(staff.inactive)?staff.inactive+' inactivas y ':'')+staff.excluded+' eliminadas excluidas'],
         ['Divisiones de Genesys',divisions.length,unique(rows.map(r=>r[1])).length+' departamentos agrupados'],
         ['Áreas declaradas',areas.length,complete+' de '+rows.length+' cuentas con los cuatro campos completos'],
         ['Plantilla de Soporte',supportData?.rows.length ?? 'N/D',supportData?'Personas registradas en la plantilla actualizada':'Listado actualizado no disponible']
