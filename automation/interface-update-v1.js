@@ -1232,6 +1232,12 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     products.append(tags,caption('Área declarada corresponde al campo departamento del perfil de Genesys. El directorio conserva la división y el cargo originales. Las licencias se validan por identificador de usuario. Los complementos pueden coincidir en una cuenta. Estas asignaciones no determinan la facturación ni el total de empleados.'));
     root.append(stats,split,directory);
     if(supportData){
+      const teamLabels=['Coordinación','Equipo A','Equipo B','Equipo C','Madrugada','Jornada de 7 a. m. a 4 p. m.','Bequant'];
+      const assigned=new Map();
+      const indices=supportData.groups?.flat()||[];
+      if(supportData.groups?.length===teamLabels.length&&indices.length===supportData.rows.length&&new Set(indices).size===indices.length&&indices.every(i=>Number.isInteger(i)&&supportData.rows[i])){
+        supportData.groups.forEach((ids,k)=>ids.forEach(i=>assigned.set(supportData.rows[i],teamLabels[k])));
+      }
       const people=supportData.rows.slice().sort((a,b)=>collate(a[0],b[0]));
       const panel=node('section','card'),bar=heading('Personal de Soporte');
       const form=node('div','pp-grid pp-support'),count=caption('');
@@ -1247,7 +1253,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const summary=makeTable(panel,['Sede',...roles,'Total'],'Distribución de personal por sede y cargo');
       const details=node('details');
       details.append(node('summary','','Ver directorio de Soporte'));
-      const body=makeTable(details,['Nombre','Cargo','Sede'],'Directorio de Soporte');
+      const body=makeTable(details,['Nombre','Cargo','Sede',...(assigned.size?['Equipo según plantilla']:[])],'Directorio de Soporte');
       panel.append(details);
       function drawSupport(){
         const q=normalizeText(name.value.trim());
@@ -1257,7 +1263,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         const summarize=(key,list)=>addRow(summary,[key,...roles.map(k=>list.filter(r=>r[1]===k).length),list.length]);
         for(const k of unique(filtered.map(r=>r[2])))summarize(k,filtered.filter(r=>r[2]===k));
         summarize('Total',filtered);
-        for(const r of filtered)addRow(body,r);
+        for(const r of filtered)addRow(body,assigned.size?[...r,assigned.get(r)]:r);
         if(!filtered.length)count.textContent='Sin coincidencias. Prueba con otro nombre, cargo o sede.';
       }
       for(const el of [name,site,position])el.addEventListener(el===name?'input':'change',()=>{details.open=true;drawSupport();});
@@ -1266,11 +1272,13 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       shifts.append(node('summary','','Equipos y jornadas de Soporte'));
       const controls=node('div','pp-grid'),note=caption(''),list=node('div','pp-list');
       shifts.append(controls,note);
+      if(assigned.size)shifts.append(caption('Validación de puerto · Función compartida por los '+people.filter(r=>r[1]==='Nivel 1').length+' agentes de Nivel 1, incluidos en sus respectivos equipos.'));
       const periods=[duty,duty?.january].filter(p=>p?.teams&&p.days?.length);
       const period=control('select','Mes del cronograma','month',controls);
       const team=control('select','Equipo o jornada','team',controls);
       const labels={A:'Equipo A',B:'Equipo B',C:'Equipo C',1:'Noche 1',2:'Noche 2',am:'Jornada de las 7 a. m.'};
       const keyOf=p=>p.days[Math.floor(p.days.length/2)].date.slice(0,7);
+      if(assigned.size&&!periods.some(p=>keyOf(p)===supportData.groupMonth))periods.unshift({days:[{date:supportData.groupMonth+'-15'}],teams:{}});
       for(const p of periods){
         const opt=node('option','',new Intl.DateTimeFormat('es-VE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(keyOf(p)+'-01T12:00Z')));
         opt.value=keyOf(p);period.append(opt);
@@ -1278,16 +1286,36 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const localDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
       const current=periods.find(p=>p.days.some(d=>d.date===localDay));
       if(current)period.value=keyOf(current);
+      else if(assigned.size)period.value=supportData.groupMonth;
       const teamBody=makeTable(shifts,['Equipo o jornada',...roles,'Total'],'Integrantes de la plantilla por jornada y cargo');
-      shifts.append(list);
+      const nightPanel=node('section','pp-night');
+      shifts.append(list,nightPanel);
+      function drawNightTeams(selected,groups,official){
+        nightPanel.replaceChildren();
+        const nights=supportData.nights;
+        if(!Array.isArray(nights)||!assigned.size)return;
+        const visible=nights.map((n,i)=>({...n,number:i+1,agents:[...n.chats,n.voice].map(j=>supportData.rows[j])}))
+          .filter(n=>n.agents.every(r=>r&&selected.includes(r)&&assigned.get(r)===teamLabels[4]&&(official||groups.get(r)?.has(labels[n.number]))));
+        if(!visible.length)return;
+        nightPanel.append(heading('Personal de madrugada'),caption('Solo los agentes de chats y llamadas se cuentan en la plantilla. Los líderes se muestran como referencia.'));
+        const grid=makeTable(nightPanel,['Función',...visible.map(n=>'Equipo '+n.number)],'Funciones por equipo de madrugada');
+        addRow(grid,['Líder',...visible.map(n=>n.leader)]);
+        addRow(grid,['Chats',...visible.map(n=>n.chats.map(j=>supportData.rows[j][0]).join(' · '))]);
+        addRow(grid,['Llamadas',...visible.map(n=>supportData.rows[n.voice][0])]);
+        addRow(grid,['Agentes en plantilla',...visible.map(n=>n.agents.length)]);
+      }
       const words=name=>normalizeText(name).split(/[^a-z0-9]+/).filter(Boolean);
       function drawTeams(){
         const plan=periods.find(p=>keyOf(p)===period.value);
         const groups=new Map(),pending=[];
-        for(const [key,label] of Object.entries(labels)){
+        const official=assigned.size&&period.value===supportData.groupMonth;
+        if(official){
+          for(const [person,label] of assigned)groups.set(person,new Set([label]));
+        }else for(const [key,label] of Object.entries(labels)){
           for(const raw of plan?.teams[key]||[]){
             const tokens=words(raw);
-            const matches=people.filter(r=>{
+            const alias=supportData.aliases?.find(([name])=>words(name).join(' ')===tokens.join(' '));
+            const matches=alias&&supportData.rows[alias[1]]?[supportData.rows[alias[1]]]:people.filter(r=>{
               const parts=words(r[0]);
               return tokens.length>=2&&parts[0]===tokens[0]&&tokens.every(t=>parts.includes(t));
             });
@@ -1299,11 +1327,12 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         }
         const byTeam=new Map();
         for(const r of people){
-          const label=groups.has(r)?Array.from(groups.get(r)).join(' / '):'Sin jornada confirmada';
+          const fixed=assigned.get(r);
+          const label=groups.has(r)?Array.from(groups.get(r)).join(' / '):[teamLabels[0],teamLabels[6]].includes(fixed)?fixed:'Sin jornada confirmada';
           if(!byTeam.has(label))byTeam.set(label,[]);
           byTeam.get(label).push(r);
         }
-        setOptions(team,'Todos los equipos',Array.from(byTeam.keys()).sort(collate));
+        setOptions(team,'Todos los equipos',Array.from(byTeam.keys()).sort((a,b)=>official?teamLabels.indexOf(a)-teamLabels.indexOf(b):collate(a,b)));
         teamBody.replaceChildren();list.replaceChildren();
         const selected=[];
         const line=(label,rows)=>addRow(teamBody,[label,...roles.map(k=>rows.filter(r=>r[1]===k).length),rows.length]);
@@ -1313,7 +1342,8 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
           const tile=node('div');tile.append(node('strong','',opt.value+' · '+rows.length),node('p','',rows.map(r=>r[0]).join(' · ')));list.append(tile);
         }
         line('Total',selected);
-        note.textContent=selected.length+' de '+people.length+' personas de la plantilla. '+(plan?'Cada persona se cuenta una vez. Las asignaciones se toman de Guardias y horarios.':'Cronograma no disponible.')+(pending.length?' Hay '+pending.length+' asignaciones sin coincidencia única. Revisa Guardias y horarios.':'');
+        drawNightTeams(selected,groups,official);
+        note.textContent=selected.length+' de '+people.length+' personas de la plantilla. '+(official?'Distribución confirmada por Coordinación. Cada persona se cuenta una vez.':plan?'Turnos según Guardias y horarios. Coordinación y Bequant según plantilla.':'Cronograma no disponible.')+(pending.length?' Hay '+pending.length+' asignaciones sin coincidencia única. Revisa Guardias y horarios.':'');
       }
       period.addEventListener('change',()=>{team.value='';drawTeams();});
       team.addEventListener('change',drawTeams);drawTeams();
