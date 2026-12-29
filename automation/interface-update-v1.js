@@ -150,25 +150,25 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   @media(max-width:650px){#tn-roster .tn-leaders{grid-template-columns:1fr;gap:3px}#tn-roster .tn-post{grid-template-columns:minmax(70px,25%) 1fr;align-items:center;column-gap:6px}#tn-roster .tn-post strong{font-size:12px}#tn-roster .tn-chat{min-height:44px}}
   @media print{#tn-roster a.tn-chat{display:inline-flex!important;min-height:0}#tn-roster .tn-phone{font-size:10px;color:inherit;text-decoration:none}#tn-roster .tn-phone::before,#tn-roster a.tn-chat::after{display:none}}
 
-  #tn-performance{min-width:0;margin-bottom:16px}
-  #tn-performance .tp-picks,#tn-performance .tp-fields{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
-  #tn-performance .tp-fields label{display:grid;gap:5px;flex:1 1 160px;font-size:12px}
-  #tn-performance .tp-picks button{cursor:pointer;border:1px solid var(--ui1-border);background:var(--ui1-soft);color:inherit;border-radius:7px;padding:8px 12px;font-size:13px}
-  #tn-performance .tp-picks button[aria-pressed=true]{background:var(--ui1-accent);color:var(--ui1-surface);border-color:var(--ui1-accent);font-weight:700}
-  #tn-performance .tp-picks button.tp-shortcut{background:transparent;text-decoration:underline;text-underline-offset:3px;border-color:transparent}
-  #tn-performance .tp-wrap{max-width:100%;overflow:auto;border:1px solid var(--ui1-border);border-radius:8px}
-  #tn-performance table{width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
-  #tn-performance th,#tn-performance td{padding:10px;text-align:right}
-  #tn-performance th:first-child{text-align:left}
-  #tn-performance .tp-note{font-size:12px;color:var(--ui1-muted);line-height:1.55;margin:10px 0}
-  #tn-performance .tp-status{font-weight:650;margin:10px 0}
-  #tn-performance summary{cursor:pointer;font-weight:650;padding:10px 0}
-  #tn-performance .tp-chart{margin:16px 0;font-size:13px}
-  #tn-performance .tp-bar{display:grid;grid-template-columns:minmax(94px,15%) 1fr 84px;gap:10px;align-items:center;margin:9px 0}
-  #tn-performance .tp-bar strong{text-align:right}
-  #tn-performance .tp-track{height:9px;background:var(--ui1-soft);border-radius:6px;overflow:hidden}
-  #tn-performance .tp-fill{height:100%;background:var(--ui1-accent);border-radius:6px}
-  @media print{#tn-performance .tp-picks{display:none}#tn-performance .tp-wrap{overflow:visible}#tn-performance td,#tn-performance th{font-size:9px;padding:3px;white-space:normal}}
+  :is(#tn-performance,#tn-team-states){min-width:0;margin-bottom:16px}
+  :is(#tn-performance,#tn-team-states) .tp-picks,:is(#tn-performance,#tn-team-states) .tp-fields{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+  :is(#tn-performance,#tn-team-states) .tp-fields label{display:grid;gap:5px;flex:1 1 160px;font-size:12px}
+  :is(#tn-performance,#tn-team-states) .tp-picks button{cursor:pointer;border:1px solid var(--ui1-border);background:var(--ui1-soft);color:inherit;border-radius:7px;padding:8px 12px;font-size:13px}
+  :is(#tn-performance,#tn-team-states) .tp-picks button[aria-pressed=true]{background:var(--ui1-accent);color:var(--ui1-surface);border-color:var(--ui1-accent);font-weight:700}
+  :is(#tn-performance,#tn-team-states) .tp-picks button.tp-shortcut{background:transparent;text-decoration:underline;text-underline-offset:3px;border-color:transparent}
+  :is(#tn-performance,#tn-team-states) .tp-wrap{max-width:100%;overflow:auto;border:1px solid var(--ui1-border);border-radius:8px}
+  :is(#tn-performance,#tn-team-states) table{width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+  :is(#tn-performance,#tn-team-states) th,:is(#tn-performance,#tn-team-states) td{padding:10px;text-align:right}
+  :is(#tn-performance,#tn-team-states) th:first-child{text-align:left}
+  :is(#tn-performance,#tn-team-states) .tp-note{font-size:12px;color:var(--ui1-muted);line-height:1.55;margin:10px 0}
+  :is(#tn-performance,#tn-team-states) .tp-status{font-weight:650;margin:10px 0}
+  :is(#tn-performance,#tn-team-states) summary{cursor:pointer;font-weight:650;padding:10px 0}
+  :is(#tn-performance,#tn-team-states) .tp-chart{margin:16px 0;font-size:13px}
+  :is(#tn-performance,#tn-team-states) .tp-bar{display:grid;grid-template-columns:minmax(94px,15%) 1fr 84px;gap:10px;align-items:center;margin:9px 0}
+  :is(#tn-performance,#tn-team-states) .tp-bar strong{text-align:right}
+  :is(#tn-performance,#tn-team-states) .tp-track{height:9px;background:var(--ui1-soft);border-radius:6px;overflow:hidden}
+  :is(#tn-performance,#tn-team-states) .tp-fill{height:100%;background:var(--ui1-accent);border-radius:6px}
+  @media print{:is(#tn-performance,#tn-team-states) .tp-picks{display:none}:is(#tn-performance,#tn-team-states) .tp-wrap{overflow:visible}:is(#tn-performance,#tn-team-states) td,:is(#tn-performance,#tn-team-states) th{font-size:9px;padding:3px;white-space:normal}}
   #tn-people{display:grid;gap:16px;min-width:0;font-size:13px;line-height:1.5}
   #tn-people .card{margin:0;min-width:0;padding:18px}
   #tn-people :is(h3,h4,p){margin:0}
@@ -724,7 +724,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Departamentos':'Compara la demanda y atención por área.',
     'Genesys Cloud':'Explora colas, canales y tiempos de atención.',
     'Rendimiento de agentes':'Compara equipos de Soporte por canal, nivel y período.',
-    'Estados usuarios':'Presencia y enrutamiento, con su cobertura.',
+    'Estados usuarios':'Compara tiempos de presencia y enrutamiento por equipo, nivel y agente.',
     'Thor y Dakso':'Resultados de atención y evolución del canal virtual.',
     'Tipificaciones':'Motivos de atención de Thor y Genesys, con su cobertura y fechas.',
     'Personal':'Licencias por departamento, directorio y plantilla de Soporte.',
@@ -790,7 +790,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
-      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance')) return;
+      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states')) return;
       const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
       let wrap = table.parentElement;
       if (!wrap.classList.contains('tablewrap') && !wrap.classList.contains('thorv2-table') && !wrap.classList.contains('ui1-table-scroll')) {wrap = node('div','tablewrap');table.replaceWith(wrap);wrap.append(table);}
@@ -838,7 +838,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
 
   function decorateControls() {
     Array.from(host.querySelectorAll('select,input')).forEach((control, idx) => {
-      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance')) return;
+      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states')) return;
       if (!control.id) control.id='ui1-field-'+slug(currentPage)+'-'+idx;
       const label=control.closest('label');if(label){label.htmlFor=control.id;const textLabel=label.cloneNode(true);textLabel.querySelectorAll('select,input,button').forEach(el=>el.remove());const name=textLabel.textContent.trim().replace(/\s+/g,' ');if(name&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby'))control.setAttribute('aria-label',name);const parent=label.parentElement;if(parent&&parent.querySelectorAll('label select,label input').length>1)parent.classList.add('ui1-filters');}
       if (!label && !control.getAttribute('aria-label') && !document.querySelector('label[for="'+control.id+'"]')) control.setAttribute('aria-label',control.getAttribute('placeholder')||'Filtro de '+currentPage);
@@ -1152,14 +1152,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if (frame.contentDocument?.readyState === 'complete') compact();
   }
 
-  const performanceSelection={teams:new Set(['A','B','C','1','2']),channel:'',level:'',metric:'a'};
-  function teamPerformance(){
-    if(currentPage!=='Rendimiento de agentes'||host.querySelector('#adminForm42,#tn-performance'))return;
-    const directory=staff?.supportDirectory;
-    const box=node('section','card');box.id='tn-performance';
-    host.prepend(box);
-    box.append(node('h3','','Rendimiento de Soporte por equipo'));
-    if(!directory?.groups||!directory.nights){box.append(node('p','','Distribución de equipos no disponible para esta sesión.'));return;}
+  function supportTeamModel(directory){
     const {groups,rows:people,nights}=directory;
     const definitions=[['A','Equipo A',groups[1]],['B','Equipo B',groups[2]],['C','Equipo C',groups[3]],
       ...nights.map((n,i)=>[String(i+1),'Madrugada '+(i+1),[...n.chats,n.voice],n]),
@@ -1179,6 +1172,199 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       });
       return options.length===1?options[0]:null;
     }
+    return {definitions,members,match,clean};
+  }
+  function teamFilterControls(state,definitions,bar,controls,prefix,draw){
+    const picks=new Map();
+    function button(text,fn){
+      const b=node('button','',text);b.type='button';b.addEventListener('click',fn);bar.append(b);return b;
+    }
+    for(const [key,label,ids] of definitions){
+      const b=button(label+' · '+ids.length,()=>{
+        if(state.teams.has(key))state.teams.delete(key);else state.teams.add(key);
+        draw();
+      });
+      picks.set(key,b);
+    }
+    const presets=[['Comparar los cinco',['A','B','C','1','2']],['Solo A, B y C',['A','B','C']],['Ambas madrugadas',['1','2']],['Limpiar',[]]];
+    for(const [text,keys] of presets)button(text,()=>{state.teams=new Set(keys);draw();}).className='tp-shortcut';
+    function selectField(label,key,entries){
+      const field=node('label','',label),el=node('select');
+      el.id=prefix+key;field.htmlFor=el.id;
+      if(!entries.some(x=>x[0]===state[key]))state[key]=entries[0][0];
+      for(const [value,name] of entries){const o=node('option','',name);o.value=value;el.append(o);}
+      el.value=state[key];el.addEventListener('change',()=>{state[key]=el.value;draw();});
+      field.append(el);controls.append(field);
+    }
+    return {picks,selectField};
+  }
+  const stateSelection={teams:new Set(['A','B','C','1','2']),level:'',date:'',metric:'connected'};
+  function teamStates(){
+    if(currentPage!=='Estados usuarios'||host.querySelector('#adminForm42,#tn-team-states'))return;
+    const directory=staff?.supportDirectory;
+    const box=node('section','card');box.id='tn-team-states';
+    box.append(node('h3','','Estados de Soporte por equipo'));
+    host.prepend(box);
+    if(!directory?.groups||!directory.nights||!snapshot?.state?.rows){
+      box.append(node('p','','No hay plantilla o estados verificados para esta comparación.'));return;
+    }
+    const {definitions,members,match,clean}=supportTeamModel(directory);
+    const state=stateSelection;
+    const labelDate=d=>d.split('-').reverse().join('/');
+    const cutoff=snapshot.date,month=cutoff.slice(0,7);
+    const monthLabel=new Intl.DateTimeFormat('es-VE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(cutoff+'T12:00Z'));
+    const monthly=[],daily=[],seen=new Map();
+    for(const [id,name,values] of snapshot.state.rows){
+      const person=match(name);if(!person)continue;
+      seen.set(person,(seen.get(person)||0)+1);
+      monthly.push({person,values});
+    }
+    // Use only the daily breakdown already displayed by the authenticated report.
+    const selectedMonth=clean(periodControl.value)===clean(monthLabel.split(' ')[0]);
+    const matrix=Array.from(host.querySelectorAll('details')).find(d=>/^Horas por usuario y día/i.test(d.querySelector('summary')?.textContent.trim()||''));
+    const parseCell=cell=>{
+      const values=[];
+      for(const part of Array.from(cell.childNodes)){
+        if(part.nodeName==='BR')continue;
+        const line=part.textContent.trim();if(!line)continue;
+        const m=line.match(/^(Presencia|Enrutamiento)\s*·\s*(.+?)\s+(\d+):([0-5]\d):([0-5]\d)$/i);
+        if(!m)return [];
+        values.push([m[1].toLowerCase()==='presencia'?'P':'R',m[2],1000*(3600*Number(m[3])+60*Number(m[4])+Number(m[5]))]);
+      }
+      return values;
+    };
+    const slots=new Map();
+    if(matrix&&selectedMonth){
+      for(const card of matrix.querySelectorAll('details')){
+        const person=match(card.querySelector('summary')?.textContent||'');
+        if(!person||seen.get(person)!==1)continue;
+        for(const tr of card.querySelectorAll('tr')){
+          if(tr.cells.length!==2)continue;
+          const day=tr.cells[0].textContent.trim();
+          if(!/^\d{1,2}$/.test(day)||Number(day)<1||Number(day)>Number(cutoff.slice(-2)))continue;
+          const date=month+'-'+day.padStart(2,'0'),values=parseCell(tr.cells[1]);
+          if(!values.length)continue;
+          const key=person.i+'-'+date;
+          slots.set(key,slots.has(key)?null:{date,person,values});
+        }
+      }
+      for(const record of slots.values())if(record)daily.push(record);
+    }
+    const onlineKey=k=>!['desconectado','offline'].includes(k);
+    const keys={connected:['P'],queue:['P','en cola','en la cola','on queue'],outside:['P'],available:['P','disponible','available'],busy:['P','ocupado','busy'],meal:['P','comida','meal'],rest:['P','descanso','break'],bath:['P','bano'],interacting:['R','interactuando','interacting'],idle:['R','en espera','inactivo','idle'],missed:['R','no responde','sin respuesta','not responding'],communicating:['R','comunicando','communicating']};
+    const labels={connected:'Conexión',queue:'En cola',outside:'Fuera de cola conectado',available:'Disponible',busy:'Ocupado',meal:'Comida',rest:'Descanso',bath:'Baño',interacting:'Interactuando',idle:'Inactivo',missed:'Sin respuesta',communicating:'Comunicando'};
+    const toRecord=({person,date,values})=>{
+      if(seen.get(person)!==1)return null;
+      const by={P:new Map(),R:new Map()},totals={P:0,R:0},bad=new Set();
+      for(const [dim,name,ms] of values){
+        if(!by[dim])continue;
+        if(!Number.isFinite(ms)||ms<0){bad.add(dim);continue;}
+        const k=clean(name);by[dim].set(k,(by[dim].get(k)||0)+ms);totals[dim]+=ms;
+      }
+      const max=(date?1:Number(cutoff.slice(-2)))*86400000;
+      for(const dim of ['P','R']){
+        if(totals[dim]>max+(date?by[dim].size*500:0)||bad.has(dim))by[dim].clear();
+      }
+      const connected=[...by.P].reduce((s,[k,v])=>s+(onlineKey(k)?v:0),0);
+      if(connected<=0)return null;
+      const result={person,date,connected};
+      for(const [key,[dim,...names]] of Object.entries(keys)){
+        if(!names.length)continue;
+        result[key]=by[dim].size?names.reduce((s,n)=>s+(by[dim].get(n)||0),0):null;
+      }
+      result.outside=Math.max(0,connected-result.queue);
+      return result;
+    };
+    const days=daily.map(toRecord).filter(Boolean),totals=monthly.map(toRecord).filter(Boolean);
+    const bar=node('div','tp-picks'),controls=node('div','tp-fields'),summary=node('div'),detail=node('details');
+    const detailTitle=node('summary'),body=node('div');detail.append(detailTitle,body);
+    box.append(node('p','tp-note','Genesys · '+monthLabel+' hasta el '+labelDate(cutoff)+' · Distribución de Personal del '+labelDate(directory.date)+'. Los líderes de madrugada no forman parte de los promedios.'),node('strong','','Filtrar por equipo'),bar,controls,summary,detail);
+    const {picks,selectField}=teamFilterControls(state,definitions,bar,controls,'ts-',draw);
+    const dates=[...new Set(daily.map(r=>r.date))].sort();
+    if(!selectedMonth){
+      const option=Array.from(periodControl.options).find(o=>clean(o.value)===clean(monthLabel.split(' ')[0]));
+      if(option){
+        const jump=node('button','action','Ver detalle diario de '+monthLabel);
+        jump.type='button';jump.addEventListener('click',()=>{periodControl.value=option.value;periodControl.dispatchEvent(new Event('change',{bubbles:true}));});
+        box.insertBefore(jump,bar);
+      }
+    }
+    const periods=[['month','Acumulado por agente al corte']];
+    if(days.length)periods.unshift(['','Promedio por jornada con conexión'],...dates.map(d=>[d,labelDate(d)]));
+    const generalDate=Array.from(host.querySelectorAll('select')).find(el=>el.getAttribute('onchange')?.includes('decDay65'))?.value;
+    if(days.length&&(!state.hadDays||state.generalDate!==generalDate))state.date=dates.includes(generalDate)?generalDate:'';
+    state.generalDate=generalDate;
+    state.hadDays=days.length>0;
+    selectField('Período de comparación','date',periods);
+    selectField('Nivel','level',[['','Nivel 1 y Nivel 2'],['Nivel 1','Nivel 1'],['Nivel 2','Nivel 2']]);
+    selectField('Estado a comparar','metric',Object.entries(labels));
+    const clock=ms=>{
+      if(!Number.isFinite(ms))return 'N/D';
+      const s=Math.round(ms/1000);
+      return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':');
+    };
+    function table(parent,cols,lines){
+      const wrap=node('div','tp-wrap'),table=node('table'),head=node('thead'),tr=node('tr'),tbody=node('tbody');
+      wrap.tabIndex=0;
+      for(const label of cols){const h=node('th','',label);h.scope='col';tr.append(h);}
+      for(const values of lines){
+        const row=node('tr');values.forEach((v,i)=>{const cell=node(i?'td':'th','',String(v));if(!i)cell.scope='row';row.append(cell);});tbody.append(row);
+      }
+      head.append(tr);table.append(head,tbody);wrap.append(table);parent.append(wrap);
+    }
+
+    function draw(){
+      for(const [key,b] of picks)b.setAttribute('aria-pressed',String(state.teams.has(key)));
+      summary.replaceChildren();body.replaceChildren();
+      const chosen=members.filter(m=>state.teams.has(m.key)&&(!state.level||state.level===m.level));
+      detail.hidden=!chosen.length;
+      if(!chosen.length){summary.append(node('p','','Selecciona un equipo con agentes del nivel elegido.'));return;}
+      const monthlyMode=state.date==='month',metric=state.metric;
+      const observations=(monthlyMode?totals:days).filter(r=>chosen.includes(r.person)&&(monthlyMode||!state.date||r.date===state.date));
+      function stats(list){
+        const active=observations.filter(r=>list.includes(r.person));
+        const valid=active.filter(r=>Number.isFinite(r[metric]));
+        const avg=key=>{const subset=active.filter(r=>Number.isFinite(r[key]));return subset.length?subset.reduce((s,r)=>s+r[key],0)/subset.length:null;};
+        return {coverage:new Set(valid.map(r=>r.person)).size+' / '+list.length,n:valid.length,value:avg(metric),connected:avg('connected'),queue:avg('queue'),interacting:avg('interacting')};
+      }
+      const result=definitions.map(([key,label,ids,night])=>{
+        const list=chosen.filter(m=>m.key===key);
+        return {label,night,count:list.length,...stats(list)};
+      }).filter(r=>r.count).sort((a,b)=>(b.value??-1)-(a.value??-1));
+      const description=monthlyMode?'Promedio del acumulado por agente':state.date?'Promedio por agente del '+labelDate(state.date):'Promedio por jornada con conexión';
+      const status=node('p','tp-status',labels[metric]+' · '+description);
+      status.setAttribute('aria-live','polite');summary.append(status);
+      const peak=Math.max(0,...result.map(r=>r.value||0)),chart=node('div','tp-chart');
+      for(const r of result){
+        const row=node('div','tp-bar'),track=node('div','tp-track'),fill=node('div','tp-fill');
+        fill.style.width=(peak?100*(r.value||0)/peak:0)+'%';track.append(fill);
+        row.append(node('span','',r.label),track,node('strong','',clock(r.value)));chart.append(row);
+      }
+      summary.append(chart);
+      const other=['connected','queue','interacting'].filter(k=>k!==metric);
+      const cols=[monthlyMode?'Con datos': 'Jornadas válidas',labels[metric],...other.map(k=>labels[k])];
+      const cells=r=>[String(r.n),clock(r.value),...other.map(k=>clock(r[k]))];
+      table(summary,['Equipo','Agentes con datos',...cols.slice(monthlyMode?1:0)],result.map(r=>[r.label,r.coverage,...cells(r).slice(monthlyMode?1:0)]));
+      const leaders=result.filter(r=>r.night).map(r=>r.label+' · '+r.night.leader);
+      if(leaders.length)summary.append(node('p','tp-note','Líderes · '+leaders.join(' | ')));
+      summary.append(node('p','tp-note',(monthlyMode?'Cada agente con datos válidos aporta su total del corte indicado, independientemente de los filtros del informe general.':'Cada fecha con conexión cuenta una vez por agente. Cada equipo usa sus propios días. Un turno de madrugada puede abarcar dos fechas. El detalle diario usa los agentes del filtro general y las duraciones redondeadas a segundos.')+' Presencia y enrutamiento se calculan por separado. La cobertura corresponde al estado elegido. Tiempos en hh:mm:ss. N/D indica falta de datos válidos.'));
+      if(!days.length)summary.append(node('p','tp-note','Solo está disponible el acumulado de '+monthLabel+' en esta comparación. Para el detalle diario selecciona ese mes y todos los agentes en el informe general.'));
+      detailTitle.textContent='Detalle individual · '+chosen.length+' agentes';
+      const individuals=chosen.map(m=>({...m,...stats([m])})).sort((a,b)=>(b.value??-1)-(a.value??-1));
+      table(body,['Agente','Equipo','Nivel','Sede','Función',...cols.slice(monthlyMode?1:0)],individuals.map(r=>[r.name,r.label,r.level,r.site,r.role||'—',...cells(r).slice(monthlyMode?1:0)]));
+    }
+    draw();
+  }
+
+  const performanceSelection={teams:new Set(['A','B','C','1','2']),channel:'',level:'',metric:'a'};
+  function teamPerformance(){
+    if(currentPage!=='Rendimiento de agentes'||host.querySelector('#adminForm42,#tn-performance,#tn-team-states'))return;
+    const directory=staff?.supportDirectory;
+    const box=node('section','card');box.id='tn-performance';
+    host.prepend(box);
+    box.append(node('h3','','Rendimiento de Soporte por equipo'));
+    if(!directory?.groups||!directory.nights){box.append(node('p','','Distribución de equipos no disponible para esta sesión.'));return;}
+    const {definitions,members,match,clean}=supportTeamModel(directory);
     const month=clean(periodControl.value),all=month==='annual',dec=month==='diciembre';
     const planned=new Map();
     if(dec&&Array.isArray(duty?.days)&&/^2026-12-\d{2}$/.test(snapshot.date)){
@@ -1209,27 +1395,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       (all||dec?' · Corte '+snapshot.date.split('-').reverse().join('/'):'')+' · Agrupación según la plantilla del '+directory.date.split('-').reverse().join('/')+'. Los líderes de madrugada se muestran como referencia.';
     box.append(info,node('strong','','Filtrar por equipo'),bar,controls,summary,detail);
     const detailTitle=node('summary'),body=node('div');detail.append(detailTitle,body);
-    const picks=new Map();
-    function button(text,fn){
-      const b=node('button','',text);b.type='button';b.addEventListener('click',fn);bar.append(b);return b;
-    }
-    for(const [key,label,ids] of definitions){
-      const b=button(label+' · '+ids.length,()=>{
-        if(state.teams.has(key))state.teams.delete(key);else state.teams.add(key);
-        draw();
-      });
-      picks.set(key,b);
-    }
-    const presets=[['Comparar los cinco',['A','B','C','1','2']],['Solo A, B y C',['A','B','C']],['Ambas madrugadas',['1','2']],['Limpiar',[]]];
-    for(const [text,keys] of presets)button(text,()=>{state.teams=new Set(keys);draw();}).className='tp-shortcut';
-    function selectField(label,key,entries){
-      const field=node('label','',label),el=node('select');
-      el.id='tp-'+key;field.htmlFor=el.id;
-      if(!entries.some(x=>x[0]===state[key]))state[key]=entries[0][0];
-      for(const [value,name] of entries){const o=node('option','',name);o.value=value;el.append(o);}
-      el.value=state[key];el.addEventListener('change',()=>{state[key]=el.value;draw();});
-      field.append(el);controls.append(field);
-    }
+    const {picks,selectField}=teamFilterControls(state,definitions,bar,controls,'tp-',draw);
     selectField('Canal','channel',[['','Todos los canales'],...Array.from(new Set(source.map(r=>r.ch))).sort().map(ch=>[ch,ch])]);
     selectField('Nivel','level',[['','Nivel 1 y Nivel 2'],['Nivel 1','Nivel 1'],['Nivel 2','Nivel 2']]);
     const metrics=[['a','Contestadas'],['h','Manejo'],['tmo','TMO'],['tr','Transferencias'],['avg','Contestadas por agente']];
@@ -1959,6 +2125,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
     personnelPanel();
     teamPerformance();
+    teamStates();
     departmentSLA();
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage&&currentPage!=='Genesys Cloud')sectionLinks();
@@ -1989,11 +2156,11 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
-    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance'))return;
+    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
