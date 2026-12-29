@@ -843,6 +843,37 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   function showDutyCalendar() {
     if (currentPage !== 'Guardias y horarios' || !duty || duty.unavailable || host.querySelector('#adminForm42,#tn-roster')) return;
     const {days,teams,weekends,january} = duty;
+    const directory=staff?.supportDirectory;
+    const people=directory?.rows||[];
+    const groups=directory?.groups||[];
+    const indices=groups.flat();
+    const complete=groups.length===7&&indices.length===people.length&&new Set(indices).size===people.length&&indices.every(i=>Number.isInteger(i)&&people[i]);
+    const words=name=>normalizeText(name).split(/[^a-z0-9]+/).filter(Boolean);
+    function resolveMember(raw){
+      const tokens=words(raw);
+      const alias=directory?.aliases?.find(([name])=>words(name).join(' ')===tokens.join(' '));
+      if(alias)return people[alias[1]];
+      const matches=people.filter(([name])=>{
+        const parts=words(name);
+        return tokens.length>=2&&parts[0]===tokens[0]&&tokens.every(t=>parts.includes(t));
+      });
+      return matches.length===1?matches[0]:null;
+    }
+    function nightRoles(number){
+      const n=directory?.nights?.[Number(number)-1];
+      if(!complete||!n?.leader||n.chats?.length!==2)return null;
+      const ids=[...n.chats,n.voice];
+      if(new Set(ids).size!==3||!ids.every(i=>groups[4].includes(i)))return null;
+      return [['Líder',n.leader],['Chats',n.chats.map(i=>people[i][0]).join(' · ')],['Llamadas',people[n.voice][0]]];
+    }
+    function showRoles(parent,entries){
+      const row=node('div','tn-leaders');
+      for(const [role,name] of entries){
+        const entry=node('div','tn-post');
+        entry.append(node('small','',role),node('strong','',name));row.append(entry);
+      }
+      parent.append(row);
+    }
     const januaryDay=iso=>Boolean(january&&iso>='2027-01-04'&&iso<='2027-01-31');
     const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     const fmt = (date,opts) => new Intl.DateTimeFormat('es-VE',{timeZone:'UTC',...opts}).format(new Date(date+'T12:00:00Z'));
@@ -901,8 +932,13 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       updateRoster(iso);
       const members=januaryDay(iso)?january.teams:teams;
       info.append(leaders(week));
-      if(team)info.append(node('p','',day?'Equipo '+team+' · '+members[team].join(', '):'Equipo '+team+' · Guardia semanal de noviembre'));
-      if(day)info.append(node('p','','Noche '+day.night+' · '+members[day.night].join(', ')));
+      const inJanuary=iso.startsWith('2027-01');
+      if(team)info.append(node('p','',day?'Equipo '+team+' · '+members[team].map(name=>inJanuary?(resolveMember(name)?.[0]||name):name).join(', '):'Equipo '+team+' · Guardia semanal'));
+      const rolesForNight=inJanuary&&day&&nightRoles(day.night);
+      if(rolesForNight){
+        info.append(node('strong','tn-hot','Madrugada · Equipo '+day.night));
+        showRoles(info,rolesForNight);
+      }else if(day)info.append(node('p','','Noche '+day.night+' · '+members[day.night].join(', ')));
       else info.append(node('p','tn-muted','Turno nocturno sin programación disponible para esta fecha.'));
     }
     function weekRow(first){
@@ -986,29 +1022,49 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const jan=januaryDay(iso);
       rotationNote.hidden=visibleMonth!=='2027-01';
       for(const [row,w] of weekRows)row.hidden=visibleMonth==='2027-01'?w.end<'2027-01-01':w.sat>='2027-01-01';
-      if(lastRoster===jan)return;
-      lastRoster=jan;
+      const inJanuary=iso.startsWith('2027-01');
+      const period=jan?'jan':inJanuary?'transition':'dec';
+      if(lastRoster===period)return;
+      lastRoster=period;
       const members=jan?january.teams:teams;
       const columns=node('div','tn-groups');
       for(const k of ['A','B','C','1','2','am']){
-        const title=k==='am'?'Jornada de las 7 a. m.':(k==='1'||k==='2'?'Noche ':'Equipo ')+k;
+        const night=k==='1'||k==='2';
+        const entries=inJanuary&&night&&nightRoles(k);
+        const title=k==='am'?'Jornada de 7 a. m. a 4 p. m.':(night?(inJanuary?'Madrugada · Equipo ':'Noche '):'Equipo ')+k;
         const group=node('div','tn-group'),list=node('ul');
-        group.append(node('strong','',title+' · '+members[k].length),list);
-        for(const name of members[k])list.append(node('li','',name));
+        group.append(node('strong','',title+' · '+(entries?'3 agentes':members[k].length)),list);
+        if(entries){
+          for(const [role,name] of entries){
+            const item=node('li');item.append(node('strong','',role+' · '),node('span','',name));list.append(item);
+          }
+        }else for(const name of members[k])list.append(node('li','',inJanuary?(resolveMember(name)?.[0]||name):name));
         columns.append(group);
       }
-      rosterTitle.textContent='Integrantes por jornada · '+(jan?'Enero 2027':'Diciembre 2026');
+      rosterTitle.textContent='Integrantes por jornada · '+(inJanuary?'Enero 2027':'Diciembre 2026');
       roster.replaceChildren(rosterTitle,columns);
+      if(inJanuary&&complete){
+        for(const [title,ids] of [['Coordinación',groups[0]],['Bequant',groups[6]]]){
+          const group=node('div','tn-group'),list=node('ul');
+          group.append(node('strong','',title+' · '+ids.length),list);
+          for(const i of ids)list.append(node('li','',people[i][0]+' · '+people[i][1]));
+          columns.append(group);
+        }
+        const validation=node('div','tn-group');
+        validation.append(node('strong','','Validación de puerto'),node('p','','Función compartida por los '+people.filter(r=>r[1]==='Nivel 1').length+' agentes de Nivel 1.'));
+        columns.append(validation);
+        rosterTitle.after(node('p','tn-muted','Plantilla de Soporte · '+people.length+' personas. Los líderes de madrugada se muestran únicamente como responsables de sus equipos.'));
+      }
       if(jan){
         const detail=node('details');
         detail.append(node('summary','tn-hot','Ver funciones por equipo y jornada de las 7 a. m.'));
         for(const k of ['A','B','C']){
-          const names=members[k];
+          const names=members[k].map(name=>resolveMember(name)?.[0]||name);
           detail.append(node('h4','','Equipo '+k),node('p','','Nivel 2 · '+names[0]),
             node('p','','Chats · '+names.slice(1,8).join(', ')),
             node('p','','Llamadas · '+names.slice(8).join(', ')));
         }
-        detail.append(node('p','','Jornada de las 7 a. m. · '+members.am.join(', ')));
+        detail.append(node('p','','Jornada de 7 a. m. a 4 p. m. · '+members.am.map(name=>resolveMember(name)?.[0]||name).join(', ')));
         roster.append(detail);
       }
     }
