@@ -403,17 +403,20 @@ function renderCapacityBIV4(host,snapshot,staff){
   const hero=n('div','bi-hero'),intro=n('div');intro.append(n('div','bi-eyebrow','Planificación de capacidad'),n('h3','','Dimensionamiento de Soporte'),n('p','','Simula crecimiento de clientes, demanda y refuerzo de agentes.'));hero.append(intro);
   const card=n('div','card');card.append(n('h3','','Simulador de crecimiento'),n('p','','Escenario editable; no altera la plantilla, los datos operativos ni las automatizaciones.'));
   const form=n('div','bi-filterbar'),results=n('div','bi-grid'),message=n('p');message.setAttribute('aria-live','polite');
-  const roster=Array.isArray(staff?.rows)?staff.rows.filter(r=>Array.isArray(r)&&/^soporte(?: técnico| tecnico)?$/i.test(String(r[1]))&&/^agente$/i.test(String(r[3]))).length:null;
+  const directory=staff?.supportDirectory;
+  const agents=(directory?.rows||[]).filter(r=>/\bnivel\s*[12]\b/i.test(r[1]));
+  const roster=agents.length||null;
   const current=snapshot.date.slice(0,7),months=Object.keys(snapshot.executiveHistory||{}).filter(m=>m<current).sort().reverse();
   const prior=months.map(m=>({month:m,part:snapshot.executiveHistory[m]})).find(r=>[r.part?.support?.voice?.offered,r.part?.support?.message?.offered].every(Number.isSafeInteger));
   const historyDemand=prior?prior.part.support.voice.offered+prior.part.support.message.offered:null;
+  if(biV4ScenarioMemory.source!==directory){biV4ScenarioMemory.source=directory;biV4ScenarioMemory.staff=roster;}
   if(biV4ScenarioMemory.staff===null&&roster>0)biV4ScenarioMemory.staff=roster;
   if(biV4ScenarioMemory.demand===null&&historyDemand!==null)biV4ScenarioMemory.demand=historyDemand;
-  const fields=[['clients','Clientes activos actuales'],['staff','Agentes operativos actuales'],['additional','Clientes adicionales'],['demand','Demanda mensual de referencia'],['uplift','Incremento de demanda de nuevos clientes (%)'],['reserve','Agentes de refuerzo']];
+  const fields=[['clients','Clientes activos actuales'],['staff','Agentes operativos (N1 y N2)'],['additional','Clientes adicionales'],['demand','Demanda mensual de referencia'],['uplift','Incremento de demanda de nuevos clientes (%)'],['reserve','Agentes de refuerzo']];
   const inputs={};
   for(const [key,label] of fields){const c=biFieldV4(form,label,'bi-capacity-'+key,[],biV4ScenarioMemory[key],'number');inputs[key]=c;if(key==='clients'||key==='staff')c.min='1';if(key==='uplift')c.step='1';}
   const info=n('p','',[
-    roster>0?'Referencia disponible: '+fmt.num(roster)+' cuentas de agentes de Soporte en inventario Genesys al '+fmt.stamp(staff.date?.slice(0,10))+'. Confirma personas/FTE efectivos antes de decidir.':'Plantilla efectiva: completar manualmente.',
+    roster>0?'Plantilla de Soporte al '+fmt.stamp(directory.date)+' · '+fmt.num(directory.rows.length)+' personas. La base del simulador incluye '+fmt.num(roster)+' agentes de Nivel 1 y Nivel 2. Ajusta la disponibilidad según el turno.':'Completa la cantidad de agentes operativos. No hay una plantilla por nivel disponible.',
     prior?'Demanda sugerida: voz + mensajería de Soporte del cierre '+prior.month+'; correo no incluido. Se puede sustituir por una base oficial.':'Demanda mensual: completar manualmente si se desea proyectar interacciones.',
     'Cartera: introduce la cifra oficial de clientes activos. Los dos agentes de refuerzo iniciales son una hipótesis editable.'
   ].join(' '));

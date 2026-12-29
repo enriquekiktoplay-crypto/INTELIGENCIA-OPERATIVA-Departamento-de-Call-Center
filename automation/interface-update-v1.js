@@ -719,7 +719,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Gestión regulatoria':'Referencias e información reportada.',
     'Control de información':'Cobertura, trazabilidad y calidad de las fuentes.'
   };
-  const personnelScope=staff?.unavailable?'No se pudo abrir el inventario de Genesys. Se muestra la referencia histórica.':staff?
+  const personnelScope=staff?.unavailable?'Inventario de Genesys no disponible.':staff?
     'Genesys Cloud · '+new Intl.DateTimeFormat('es-VE',{timeZone:'America/Caracas',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(staff.date))+' · Hora de Venezuela · Una cuenta puede ser compartida.':
     'Inventario histórico de referencia.';
   const ownScope = {
@@ -1077,9 +1077,9 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   }
 
   function personnelPanel() {
-    if (!['Personal','Personal de Soporte'].includes(currentPage) || !staff || host.querySelector('#tn-people,#adminForm42')) return;
+    if (!['Personal','Personal de Soporte'].includes(currentPage) || host.querySelector('#tn-people,#adminForm42')) return;
     const context = host.querySelector('#ui1-view-context');
-    if (staff.unavailable) {
+    if (!staff || staff.unavailable) {
       if (context) context.textContent='No se pudo abrir el inventario de Genesys. Los datos siguientes son la referencia histórica.';
       return;
     }
@@ -1101,8 +1101,6 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const percent=(value,total)=>new Intl.NumberFormat('es-VE',{minimumFractionDigits:1,maximumFractionDigits:1}).format(100*value/total)+' %';
     const caption=t=>node('p','pp-small',t);
     const heading=t=>{const h=node('div','pp-head');h.append(node('h3','',t));return h;};
-    const matrix=typeof teams!=='undefined'&&Array.isArray(teams)?teams:[];
-    const names=typeof roster!=='undefined'&&roster?roster:{};
     const stats=node('div','pp-stats');
     for (const [label,value,detail] of [
         ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+(Number.isInteger(staff.inactive)?staff.inactive+' inactivas y ':'')+staff.excluded+' eliminadas excluidas'],
@@ -1264,29 +1262,65 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       }
       for(const el of [name,site,position])el.addEventListener(el===name?'input':'change',()=>{details.open=true;drawSupport();});
       drawSupport();root.append(panel);
-    }else if(staff.supportUnavailable)root.append(caption('No se pudo abrir el directorio de Soporte. Se muestra la matriz histórica.'));
-    root.append(products);
-    if(matrix.length){
-      const support=node('details','card');support.append(node('summary','','Referencia histórica · Equipos y jornadas de Soporte'));
-      support.append(caption('Matriz interna de referencia. Las personas registradas y las cuentas con licencia son conteos independientes.'));
-      const teamFilter=control('select','Equipo de soporte','team',support);
-      setOptions(teamFilter,'Todos los equipos',matrix.map(r=>r[0]));
-      const teamsBody=makeTable(support,['Equipo','Coord.','Supervisión','Nivel 2','Nivel 1','Bequant','Por confirmar','Personas'],'Estructura por equipo');
-      const list=node('div','pp-list'),total=caption('');support.append(total,list);
-      function drawTeams(){
-        teamsBody.replaceChildren();list.replaceChildren();let count=0;
-        for(const r of matrix.filter(t=>!teamFilter.value||t[0]===teamFilter.value)){
-          const missing=Math.max(0,r[6]-r.slice(1,6).reduce((a,b)=>a+Number(b),0));
-          addRow(teamsBody,[r[0],...r.slice(1,6),missing,r[6]]);count+=Number(r[6]);
-          const tile=node('div');tile.append(node('strong','',r[0]+' · '+r[6]),node('p','',(names[r[0]]||[]).join(' · ')));list.append(tile);
-        }
-        total.textContent='Integrantes de la selección · '+count;
+      const shifts=node('details','card');
+      shifts.append(node('summary','','Equipos y jornadas de Soporte'));
+      const controls=node('div','pp-grid'),note=caption(''),list=node('div','pp-list');
+      shifts.append(controls,note);
+      const periods=[duty,duty?.january].filter(p=>p?.teams&&p.days?.length);
+      const period=control('select','Mes del cronograma','month',controls);
+      const team=control('select','Equipo o jornada','team',controls);
+      const labels={A:'Equipo A',B:'Equipo B',C:'Equipo C',1:'Noche 1',2:'Noche 2',am:'Jornada de las 7 a. m.'};
+      const keyOf=p=>p.days[Math.floor(p.days.length/2)].date.slice(0,7);
+      for(const p of periods){
+        const opt=node('option','',new Intl.DateTimeFormat('es-VE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(keyOf(p)+'-01T12:00Z')));
+        opt.value=keyOf(p);period.append(opt);
       }
-      teamFilter.addEventListener('change',drawTeams);drawTeams();
-      const hours=Array.from(host.querySelectorAll('.card')).find(card=>card.querySelector('h3')?.textContent==='Cobertura operativa planificada');
-      if(hours)support.append(hours);
-      root.append(support);
-    }
+      const localDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Caracas'}).format(new Date());
+      const current=periods.find(p=>p.days.some(d=>d.date===localDay));
+      if(current)period.value=keyOf(current);
+      const teamBody=makeTable(shifts,['Equipo o jornada',...roles,'Total'],'Integrantes de la plantilla por jornada y cargo');
+      shifts.append(list);
+      const words=name=>normalizeText(name).split(/[^a-z0-9]+/).filter(Boolean);
+      function drawTeams(){
+        const plan=periods.find(p=>keyOf(p)===period.value);
+        const groups=new Map(),pending=[];
+        for(const [key,label] of Object.entries(labels)){
+          for(const raw of plan?.teams[key]||[]){
+            const tokens=words(raw);
+            const matches=people.filter(r=>{
+              const parts=words(r[0]);
+              return tokens.length>=2&&parts[0]===tokens[0]&&tokens.every(t=>parts.includes(t));
+            });
+            if(matches.length!==1){pending.push(label+' · '+raw);continue;}
+            const r=matches[0];
+            if(!groups.has(r))groups.set(r,new Set());
+            groups.get(r).add(label);
+          }
+        }
+        const byTeam=new Map();
+        for(const r of people){
+          const label=groups.has(r)?Array.from(groups.get(r)).join(' / '):'Sin jornada confirmada';
+          if(!byTeam.has(label))byTeam.set(label,[]);
+          byTeam.get(label).push(r);
+        }
+        setOptions(team,'Todos los equipos',Array.from(byTeam.keys()).sort(collate));
+        teamBody.replaceChildren();list.replaceChildren();
+        const selected=[];
+        const line=(label,rows)=>addRow(teamBody,[label,...roles.map(k=>rows.filter(r=>r[1]===k).length),rows.length]);
+        for(const opt of Array.from(team.options).slice(1)){
+          if(team.value&&team.value!==opt.value)continue;
+          const rows=byTeam.get(opt.value);line(opt.value,rows);selected.push(...rows);
+          const tile=node('div');tile.append(node('strong','',opt.value+' · '+rows.length),node('p','',rows.map(r=>r[0]).join(' · ')));list.append(tile);
+        }
+        line('Total',selected);
+        note.textContent=selected.length+' de '+people.length+' personas de la plantilla. '+(plan?'Cada persona se cuenta una vez. Las asignaciones se toman de Guardias y horarios.':'Cronograma no disponible.')+(pending.length?' Hay '+pending.length+' asignaciones sin coincidencia única. Revisa Guardias y horarios.':'');
+      }
+      period.addEventListener('change',()=>{team.value='';drawTeams();});
+      team.addEventListener('change',drawTeams);drawTeams();
+      shifts.append(action('Ver cobertura en Guardias y horarios',()=>show('Guardias y horarios')));
+      root.append(shifts);
+    }else root.append(caption('Directorio de Soporte no disponible. No se pueden verificar los equipos.'));
+    root.append(products);
     update();
     root.addEventListener('tn-print',()=>render(true));root.addEventListener('tn-screen',()=>render());
     host.replaceChildren(root);
