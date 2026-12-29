@@ -865,10 +865,10 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     }
     // Weekly duty and individual shifts are independent. Use civil dates, even across years.
     const addDays=(iso,n)=>new Date(Date.parse(iso+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
-    const weeks=weekends.map(w=>({...w,end:addDays(w.sat,6)})).sort((a,b)=>a.sat.localeCompare(b.sat));
+    const weeks=[...weekends.map(w=>({...w,end:addDays(w.sat,6)})),...(january?.weeks||[])].sort((a,b)=>a.sat.localeCompare(b.sat));
     const shift=new Map([...days,...(january?.days||[])].map(d=>[d.date,d]));
     const assignment=new Map();
-    for(const week of weeks)for(let i=0;i<7;i++)assignment.set(addDays(week.sat,i),week);
+    for(const week of weeks)for(let iso=week.sat;iso<=week.end;iso=addDays(iso,1))assignment.set(iso,week);
     const dated=[...new Set([...assignment.keys(),...shift.keys()])].sort();
     const months=[...new Set(dated.map(d=>d.slice(0,7)))];
     const range=w=>short(w.sat)+' – '+short(w.end)+(w.sat.slice(0,4)!==w.end.slice(0,4)?' '+w.end.slice(0,4):'');
@@ -899,8 +899,8 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       updateRoster(iso);
       if(januaryDay(iso)){
         const teamNames=january.teams[team];
-        if(day.supervisor)info.append(node('p','','Supervisión · '+day.supervisor));
-        info.append(node('p','','Equipo '+team+' · Nivel 2 · '+teamNames[0]),
+        info.append(leaders(week));
+        info.append(node('p','','Equipo '+team),
           node('p','','Chats · '+teamNames.slice(1,8).join(', ')),
           node('p','','Llamadas · '+teamNames.slice(8).join(', ')),
           node('p','','Noche '+day.night+' · '+january.teams[day.night].join(', ')),
@@ -920,11 +920,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const valid=Array.from({length:7},(_,i)=>addDays(first,i)).filter(d=>assignment.has(d)||shift.has(d));
       label.append(node('strong','',week?range(week):short(valid[0])+' – '+short(valid.at(-1))));
       if(week&&current===week)label.append(node('small','tn-now','En curso'));
-      head.append(label);
-      if(!week&&valid.some(januaryDay)){
-        const supervisors=valid.filter(d=>shift.get(d)?.supervisor).map(d=>short(d)+' · '+shift.get(d).supervisor);
-        if(supervisors.length)head.append(node('div','tn-muted','Supervisión · '+supervisors.join('  /  ')));
-      }else head.append(leaders(week));
+      head.append(label,leaders(week));
       band.append(head);
       valid.forEach(d=>bands.set(d,band));
       const row=node('div','tn-week-grid');
@@ -935,7 +931,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         const btn=node('button','tn-date'+(other?' tn-other':'')+(j<2?' tn-weekend':'')+(day?.marked?' tn-mark':''));
         btn.type='button';
         const owner=assignment.get(iso);
-        const description=owner?owner.people.map((p,i)=>roles[i]+' '+p.name).join(', '):day?.supervisor?'Supervisión '+day.supervisor:'Líderes por confirmar';
+        const description=owner?owner.people.map((p,i)=>roles[i]+' '+p.name).join(', '):'Líderes por confirmar';
         btn.setAttribute('aria-label',full(iso)+', equipo '+team+(day?', noche '+day.night:'')+', '+description+(day?.marked?', fecha destacada':''));
         if(iso===today)btn.setAttribute('aria-current','date');
         const title=node('strong','',String(Number(iso.slice(-2))));
@@ -963,7 +959,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const starts=new Set(dates.map(iso=>addDays(iso,-((new Date(iso+'T12:00:00Z').getUTCDay()+1)%7))));
       for(const first of starts)weekRow(first);
       const jan=month==='2027-01'&&january;
-      hint.textContent=jan?'Del 1 al 3 se conserva la programación de diciembre. Desde el 4, selecciona un día para ver las funciones y los turnos. La supervisión se indica solo en las fechas informadas.':standardHint;
+      hint.textContent=standardHint+(jan?' Los turnos del 1 al 3 se mantienen según el calendario de diciembre. La rotación semanal se dedujo del cronograma de enero y se muestra hasta el 31.':'');
       select(controls.has(preferred)?preferred:dates.includes(today)?today:jan?'2027-01-04':dates[0]);
     }
     for(const month of months){
@@ -971,7 +967,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       const btn=node('button','tn-month',name[0].toUpperCase()+name.slice(1));btn.type='button';
       btn.addEventListener('click',()=>showMonth(month));nav.append(btn);monthButtons.set(month,btn);
     }
-    const standardHint='Cada guardia comienza el sábado y termina el viernes. Selecciona un día para ver sus equipos. Pulsa el nombre o el teléfono de un líder para abrir su chat de WhatsApp. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.';
+    const standardHint='Cada guardia comienza el sábado y termina el viernes. Selecciona un día para ver sus equipos. Pulsa un contacto con teléfono para abrir su chat de WhatsApp. N1 y N2 son turnos nocturnos. Las fechas destacadas aparecen en ámbar.';
     const hint=node('p','tn-muted');
     calendar.append(nav,hint,info,grid);
     if(duty.januaryUnavailable)calendar.append(node('p','tn-muted','No se pudo abrir la actualización de enero. Recarga el dashboard.'));
@@ -980,23 +976,22 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const table=node('table'),head=node('thead'),body=node('tbody'),tr=node('tr');
     for(const label of ['Sábado a viernes','Equipo',...roles])tr.append(node('th','',label));
     head.append(tr);table.append(head,body);
+    const weekRows=[];
     for(const w of weeks){
       const row=node('tr');
       row.append(node('th',w===current?'tn-hot':'',range(w)+(w===current?' · En curso':'')),node('td','',w.team));
       w.people.forEach(person=>{const cell=node('td');contact(cell,person);row.append(cell);});
-      body.append(row);
+      body.append(row);weekRows.push([row,w]);
     }
     guard.append(table);
-    const janLeads=january?section('Supervisión · Enero 2027'):node('div');
-    for(const day of january?.days||[])if(day.supervisor)janLeads.append(node('p','',full(day.date)+' · '+day.supervisor));
     const roster=section('Integrantes por jornada · Diciembre');
     const rosterTitle=roster.children[0];
     let lastRoster=null;
     function updateRoster(iso){
       const jan=januaryDay(iso);
+      for(const [row,w] of weekRows)row.hidden=visibleMonth==='2027-01'?w.end<'2027-01-01':w.sat>='2027-01-01';
       if(lastRoster===jan)return;
       lastRoster=jan;
-      guard.hidden=jan;janLeads.hidden=!jan;
       const members=jan?january.teams:teams;
       const columns=node('div','tn-groups');
       for(const k of ['A','B','C','1','2','am']){
