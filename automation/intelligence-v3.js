@@ -433,7 +433,11 @@ function renderCapacityBIV4(host,snapshot,staff){
   }
   Object.values(inputs).forEach(c=>c.addEventListener('input',draw));
   const actions=n('div','bi-links');actions.append(biBtnV4('Restablecer escenario',()=>{Object.assign(biV4ScenarioMemory,{clients:null,staff:roster>0?roster:null,additional:null,demand:historyDemand,reserve:2,uplift:0});for(const [k,c] of Object.entries(inputs))c.value=biV4ScenarioMemory[k]??'';draw()}));
-  card.append(form,info,actions,message,results,explain);section.append(hero,card);renderVoicePlanningV1(section,snapshot);host.prepend(section);draw();
+  card.append(form,info,actions,message,results,explain);section.append(hero,card);renderVoicePlanningV1(section,snapshot);
+  const people=host.querySelector('#tn-people');
+  if(people)people.after(section);
+  else host.prepend(section);
+  draw();
 }
 function renderExecutiveBIV4(host,snapshot,periodValue,navigate){
   const n=biNodeV4,fmt=biFormatsV4(),section=n('section');section.id='tn-bi-v4';section.dataset.scope=String(periodValue);
