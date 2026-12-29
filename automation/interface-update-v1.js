@@ -1103,13 +1103,12 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const heading=t=>{const h=node('div','pp-head');h.append(node('h3','',t));return h;};
     const matrix=typeof teams!=='undefined'&&Array.isArray(teams)?teams:[];
     const names=typeof roster!=='undefined'&&roster?roster:{};
-    const sum=matrix.reduce((s,r)=>s+Number(r[6]),0);
     const stats=node('div','pp-stats');
     for (const [label,value,detail] of [
         ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+staff.excluded+' eliminadas excluidas'],
         ['Divisiones de Genesys',divisions.length,unique(rows.map(r=>r[1])).length+' departamentos agrupados'],
         ['Áreas declaradas',areas.length,complete+' de '+rows.length+' cuentas con los cuatro campos completos'],
-        ['Plantilla de Soporte',matrix.length && Number.isFinite(sum) ? sum : 'N/D','Personas en la matriz interna · referencia independiente']
+        ['Plantilla de Soporte',supportData?.rows.length ?? 'N/D',supportData?'Personas registradas en la plantilla actualizada':'Listado actualizado no disponible']
     ]) {
       const box=node('section','card pp-metric');box.append(node('strong','',label),node('span','pp-num',String(value)),caption(detail));stats.append(box);
     }
