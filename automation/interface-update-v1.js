@@ -183,7 +183,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   #tn-people details[open]>summary{margin-bottom:14px}
   #tn-people .pp-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
   #tn-people .pp-list>div{padding:8px 12px;background:var(--ui1-soft);border-radius:6px}
-  @media(max-width:1180px){#tn-people .pp-split{grid-template-columns:1fr}#tn-people .pp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#tn-people .pp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  #tn-people .pp-support{grid-template-columns:2fr 1fr 1fr}\n  #tn-people .pp-support + .pp-small + .pp-wrap tbody tr:last-child{font-weight:700;background:var(--ui1-soft)}\n  @media(max-width:1180px){#tn-people .pp-split{grid-template-columns:1fr}#tn-people .pp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#tn-people .pp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:600px){#tn-people .card{padding:12px}#tn-people .pp-bar{grid-template-columns:108px minmax(14px,1fr) 22px 45px;gap:5px;font-size:12px}#tn-people .pp-stats{gap:8px}#tn-people .pp-sites .pp-bar{padding:6px 4px}#tn-people .pp-pager{gap:6px;font-size:12px}}
   @media print{#tn-people .pp-pager,#tn-people .pp-grid,#tn-people .pp-reset{display:none}#tn-people .pp-split{grid-template-columns:1fr 1fr}#tn-people .pp-wrap{overflow:visible}#tn-people table{min-width:0}#tn-people .pp-fill{print-color-adjust:exact}#tn-people .pp-bar{display:grid!important}#tn-people .card{break-inside:auto}}
   #tn-people button.pp-tag{font-size:12px;padding:4px 9px}#tn-people button.pp-tag[aria-pressed=true]{border-color:var(--ui1-accent);color:var(--ui1-accent)}
@@ -1084,7 +1084,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
       return;
     }
     const root=node('div');root.id='tn-people';
-    const rows=staff.rows;
+    const rows=staff.rows, supportData=staff.supportDirectory;
 
     const collate=(a,b)=>a.localeCompare(b,'es',{numeric:true,sensitivity:'base'});
     const unique=values=>Array.from(new Set(values)).sort(collate);
@@ -1109,7 +1109,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+staff.excluded+' eliminadas excluidas'],
         ['Divisiones de Genesys',divisions.length,unique(rows.map(r=>r[1])).length+' departamentos agrupados'],
         ['Áreas declaradas',areas.length,complete+' de '+rows.length+' cuentas con los cuatro campos completos'],
-        ['Plantilla de Soporte',sum||'N/D','Personas en la matriz interna · referencia independiente']
+        ['Plantilla de Soporte',supportData?.rows.length||sum||'N/D',supportData?'Personas registradas · '+supportData.date.split('-').reverse().join('/'):'Matriz histórica']
     ]) {
       const box=node('section','card pp-metric');box.append(node('strong','',label),node('span','pp-num',String(value)),caption(detail));stats.append(box);
     }
@@ -1233,9 +1233,42 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     products.append(node('summary','','Productos asignados y criterio de conteo'));
     licenses.forEach(k=>tags.append(node('span','pp-tag',sku(k)+' · '+bySku(k))));
     products.append(tags,caption('Área declarada corresponde al campo departamento del perfil de Genesys. El directorio conserva la división y el cargo originales. Las licencias se validan por identificador de usuario. Los complementos pueden coincidir en una cuenta. Estas asignaciones no determinan la facturación ni el total de empleados.'));
-    root.append(stats,split,directory,products);
+    root.append(stats);
+    if(supportData){
+      const people=supportData.rows.slice().sort((a,b)=>collate(a[0],b[0]));
+      const panel=node('section','card'),bar=heading('Personal de Soporte');
+      const form=node('div','pp-grid pp-support'),count=caption('');
+      count.setAttribute('aria-live','polite');
+      const name=control('input','Buscar por nombre','support-name',form);
+      name.type='search';name.placeholder='Nombre o apellido';
+      const site=control('select','Sede','support-site',form),position=control('select','Cargo','support-role',form);
+      const roles=Array.from(new Set(supportData.rows.map(r=>r[1])));
+      setOptions(site,'Todas las sedes',unique(people.map(r=>r[2])));
+      setOptions(position,'Todos los cargos',roles);
+      bar.append(action('Limpiar filtros',()=>{name.value=site.value=position.value='';drawSupport();}));
+      panel.append(bar,caption('Plantilla actualizada el '+supportData.date.split('-').reverse().join('/')+' · El inventario de licencias de Genesys se muestra por separado.'),form,count);
+      const summary=makeTable(panel,['Sede',...roles,'Total'],'Distribución de personal por sede y cargo');
+      const details=node('details');
+      details.append(node('summary','','Ver directorio de Soporte'));
+      const body=makeTable(details,['Nombre','Cargo','Sede'],'Directorio de Soporte');
+      panel.append(details);
+      function drawSupport(){
+        const q=normalizeText(name.value.trim());
+        const filtered=people.filter(r=>(!site.value||site.value===r[2])&&(!position.value||position.value===r[1])&&normalizeText(r[0]).includes(q));
+        count.textContent=filtered.length+' de '+people.length+' personas';
+        summary.replaceChildren();body.replaceChildren();
+        const summarize=(key,list)=>addRow(summary,[key,...roles.map(k=>list.filter(r=>r[1]===k).length),list.length]);
+        for(const k of unique(filtered.map(r=>r[2])))summarize(k,filtered.filter(r=>r[2]===k));
+        summarize('Total',filtered);
+        for(const r of filtered)addRow(body,r);
+        if(!filtered.length)count.textContent='Sin coincidencias. Prueba con otro nombre, cargo o sede.';
+      }
+      for(const el of [name,site,position])el.addEventListener(el===name?'input':'change',()=>{details.open=true;drawSupport();});
+      drawSupport();root.append(panel);
+    }else if(staff.supportUnavailable)root.append(caption('No se pudo abrir el directorio de Soporte. Se muestra la matriz histórica.'));
+    root.append(split,directory,products);
     if(matrix.length){
-      const support=node('details','card');support.append(node('summary','','Soporte técnico · '+sum+' integrantes por equipo y jornada'));
+      const support=node('details','card');support.append(node('summary','','Referencia histórica · Equipos y jornadas de Soporte'));
       support.append(caption('Matriz interna de referencia. Las personas registradas y las cuentas con licencia son conteos independientes.'));
       const teamFilter=control('select','Equipo de soporte','team',support);
       setOptions(teamFilter,'Todos los equipos',matrix.map(r=>r[0]));
