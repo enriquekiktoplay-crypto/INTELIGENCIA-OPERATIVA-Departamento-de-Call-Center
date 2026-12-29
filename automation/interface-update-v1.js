@@ -149,6 +149,26 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   @media(max-width:1100px){#tn-roster .tn-band{grid-template-columns:1fr}}
   @media(max-width:650px){#tn-roster .tn-leaders{grid-template-columns:1fr;gap:3px}#tn-roster .tn-post{grid-template-columns:minmax(70px,25%) 1fr;align-items:center;column-gap:6px}#tn-roster .tn-post strong{font-size:12px}#tn-roster .tn-chat{min-height:44px}}
   @media print{#tn-roster a.tn-chat{display:inline-flex!important;min-height:0}#tn-roster .tn-phone{font-size:10px;color:inherit;text-decoration:none}#tn-roster .tn-phone::before,#tn-roster a.tn-chat::after{display:none}}
+
+  #tn-performance{min-width:0;margin-bottom:16px}
+  #tn-performance .tp-picks,#tn-performance .tp-fields{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+  #tn-performance .tp-fields label{display:grid;gap:5px;flex:1 1 160px;font-size:12px}
+  #tn-performance .tp-picks button{cursor:pointer;border:1px solid var(--ui1-border);background:var(--ui1-soft);color:inherit;border-radius:7px;padding:8px 12px;font-size:13px}
+  #tn-performance .tp-picks button[aria-pressed=true]{background:var(--ui1-accent);color:var(--ui1-surface);border-color:var(--ui1-accent);font-weight:700}
+  #tn-performance .tp-picks button.tp-shortcut{background:transparent;text-decoration:underline;text-underline-offset:3px;border-color:transparent}
+  #tn-performance .tp-wrap{max-width:100%;overflow:auto;border:1px solid var(--ui1-border);border-radius:8px}
+  #tn-performance table{width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #tn-performance th,#tn-performance td{padding:10px;text-align:right}
+  #tn-performance th:first-child{text-align:left}
+  #tn-performance .tp-note{font-size:12px;color:var(--ui1-muted);line-height:1.55;margin:10px 0}
+  #tn-performance .tp-status{font-weight:650;margin:10px 0}
+  #tn-performance summary{cursor:pointer;font-weight:650;padding:10px 0}
+  #tn-performance .tp-chart{margin:16px 0;font-size:13px}
+  #tn-performance .tp-bar{display:grid;grid-template-columns:minmax(94px,15%) 1fr 84px;gap:10px;align-items:center;margin:9px 0}
+  #tn-performance .tp-bar strong{text-align:right}
+  #tn-performance .tp-track{height:9px;background:var(--ui1-soft);border-radius:6px;overflow:hidden}
+  #tn-performance .tp-fill{height:100%;background:var(--ui1-accent);border-radius:6px}
+  @media print{#tn-performance .tp-picks{display:none}#tn-performance .tp-wrap{overflow:visible}#tn-performance td,#tn-performance th{font-size:9px;padding:3px;white-space:normal}}
   #tn-people{display:grid;gap:16px;min-width:0;font-size:13px;line-height:1.5}
   #tn-people .card{margin:0;min-width:0;padding:18px}
   #tn-people :is(h3,h4,p){margin:0}
@@ -703,7 +723,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     'Dirección ejecutiva':'Resultados, servicio y automatización.',
     'Departamentos':'Compara la demanda y atención por área.',
     'Genesys Cloud':'Explora colas, canales y tiempos de atención.',
-    'Rendimiento de agentes':'Filtra y consulta la actividad registrada.',
+    'Rendimiento de agentes':'Compara equipos de Soporte por canal, nivel y período.',
     'Estados usuarios':'Presencia y enrutamiento, con su cobertura.',
     'Thor y Dakso':'Resultados de atención y evolución del canal virtual.',
     'Tipificaciones':'Motivos de atención de Thor y Genesys, con su cobertura y fechas.',
@@ -770,7 +790,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     tableSizes.disconnect();
     const tables = Array.from(host.querySelectorAll('table'));
     tables.forEach((table, idx) => {
-      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta')) return;
+      if (table.closest('#ui1-empty-state,#tn-sla,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance')) return;
       const rows = Array.from(table.tBodies).flatMap(body => Array.from(body.rows));
       let wrap = table.parentElement;
       if (!wrap.classList.contains('tablewrap') && !wrap.classList.contains('thorv2-table') && !wrap.classList.contains('ui1-table-scroll')) {wrap = node('div','tablewrap');table.replaceWith(wrap);wrap.append(table);}
@@ -818,7 +838,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
 
   function decorateControls() {
     Array.from(host.querySelectorAll('select,input')).forEach((control, idx) => {
-      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta')) return;
+      if (control.closest('.ui1-table-tools,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance')) return;
       if (!control.id) control.id='ui1-field-'+slug(currentPage)+'-'+idx;
       const label=control.closest('label');if(label){label.htmlFor=control.id;const textLabel=label.cloneNode(true);textLabel.querySelectorAll('select,input,button').forEach(el=>el.remove());const name=textLabel.textContent.trim().replace(/\s+/g,' ');if(name&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby'))control.setAttribute('aria-label',name);const parent=label.parentElement;if(parent&&parent.querySelectorAll('label select,label input').length>1)parent.classList.add('ui1-filters');}
       if (!label && !control.getAttribute('aria-label') && !document.querySelector('label[for="'+control.id+'"]')) control.setAttribute('aria-label',control.getAttribute('placeholder')||'Filtro de '+currentPage);
@@ -1130,6 +1150,160 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     };
     frame.addEventListener('load', compact, true);
     if (frame.contentDocument?.readyState === 'complete') compact();
+  }
+
+  const performanceSelection={teams:new Set(['A','B','C','1','2']),channel:'',level:'',metric:'a'};
+  function teamPerformance(){
+    if(currentPage!=='Rendimiento de agentes'||host.querySelector('#adminForm42,#tn-performance'))return;
+    const directory=staff?.supportDirectory;
+    const box=node('section','card');box.id='tn-performance';
+    host.prepend(box);
+    box.append(node('h3','','Rendimiento de Soporte por equipo'));
+    if(!directory?.groups||!directory.nights){box.append(node('p','','Distribución de equipos no disponible para esta sesión.'));return;}
+    const {groups,rows:people,nights}=directory;
+    const definitions=[['A','Equipo A',groups[1]],['B','Equipo B',groups[2]],['C','Equipo C',groups[3]],
+      ...nights.map((n,i)=>[String(i+1),'Madrugada '+(i+1),[...n.chats,n.voice],n]),
+      ['am','7 a. m. a 4 p. m.',groups[5]],['bq','Bequant',groups[6]]];
+    const members=definitions.flatMap(([key,label,ids,night])=>ids.map(i=>({key,label,name:people[i][0],level:people[i][1],site:people[i][2],role:night?(i===night.voice?'Llamadas':'Chats'):'',i})));
+    const clean=s=>normalizeText(s).replace(/[^a-z0-9]+/g,' ').trim();
+    function match(name){
+      const q=clean(name),parts=q.split(' ');
+      if(parts.length<2)return;
+      const alias=directory.aliases?.find(a=>clean(a[0])===q);
+      if(alias)return members.find(m=>m.i===alias[1]);
+      const exact=members.filter(m=>clean(m.name)===q);
+      if(exact.length===1)return exact[0];
+      const options=members.filter(m=>{
+        const full=clean(m.name).split(' ');
+        return full[0]===parts[0]&&parts.every(v=>full.includes(v));
+      });
+      return options.length===1?options[0]:null;
+    }
+    const month=clean(periodControl.value),all=month==='annual',dec=month==='diciembre';
+    const planned=new Map();
+    if(dec&&Array.isArray(duty?.days)&&/^2026-12-\d{2}$/.test(snapshot.date)){
+      const dates=duty.days.filter(d=>d.date.startsWith('2026-12-')&&d.date<=snapshot.date);
+      const count=Number(snapshot.date.slice(-2));
+      if(dates.length===count&&new Set(dates.map(d=>d.date)).size===count&&dates.every(d=>['1','2'].includes(String(d.night))&&Number(d.date.slice(-2))>=1)){
+        for(const key of ['1','2'])planned.set(key,dates.filter(d=>String(d.night)===key).length);
+      }
+    }
+    const source=[];
+    function add(raw){
+      const [id,name,ch,a,h,ms,tr,out]=raw;
+      const person=match(name);
+      if(person)source.push({id,person,ch,a,h,ms,tr,out});
+    }
+    if(dec||all)(snapshot.agents||[]).forEach(add);
+    const hasNov=typeof novAgentRaw46!=='undefined'&&Array.isArray(novAgentRaw46);
+    if(hasNov&&(all||month==='noviembre'))novAgentRaw46.forEach(add);
+    if(typeof agentRows!=='undefined'&&Array.isArray(agentRows))for(const [mon,ch,id,name,dept,a,h,tmo,tr] of agentRows){
+      const label=clean(mon);
+      if(label==='diciembre'||(hasNov&&label==='noviembre')||(!all&&label!==month))continue;
+      add([id,name,ch,a,h,h>0&&Number.isFinite(tmo)?h*tmo:null,tr,null]);
+    }
+    const state=performanceSelection;
+    const bar=node('div','tp-picks'),controls=node('div','tp-fields'),summary=node('div'),detail=node('details');
+    const info=node('p','tp-note');
+    info.textContent=(all?'Acumulado disponible':periodControl.options[periodControl.selectedIndex]?.textContent||month)+
+      (all||dec?' · Corte '+snapshot.date.split('-').reverse().join('/'):'')+' · Agrupación según la plantilla del '+directory.date.split('-').reverse().join('/')+'. Los líderes de madrugada se muestran como referencia.';
+    box.append(info,node('strong','','Filtrar por equipo'),bar,controls,summary,detail);
+    const detailTitle=node('summary'),body=node('div');detail.append(detailTitle,body);
+    const picks=new Map();
+    function button(text,fn){
+      const b=node('button','',text);b.type='button';b.addEventListener('click',fn);bar.append(b);return b;
+    }
+    for(const [key,label,ids] of definitions){
+      const b=button(label+' · '+ids.length,()=>{
+        if(state.teams.has(key))state.teams.delete(key);else state.teams.add(key);
+        draw();
+      });
+      picks.set(key,b);
+    }
+    const presets=[['Comparar los cinco',['A','B','C','1','2']],['Solo A, B y C',['A','B','C']],['Ambas madrugadas',['1','2']],['Limpiar',[]]];
+    for(const [text,keys] of presets)button(text,()=>{state.teams=new Set(keys);draw();}).className='tp-shortcut';
+    function selectField(label,key,entries){
+      const field=node('label','',label),el=node('select');
+      el.id='tp-'+key;field.htmlFor=el.id;
+      if(!entries.some(x=>x[0]===state[key]))state[key]=entries[0][0];
+      for(const [value,name] of entries){const o=node('option','',name);o.value=value;el.append(o);}
+      el.value=state[key];el.addEventListener('change',()=>{state[key]=el.value;draw();});
+      field.append(el);controls.append(field);
+    }
+    selectField('Canal','channel',[['','Todos los canales'],...Array.from(new Set(source.map(r=>r.ch))).sort().map(ch=>[ch,ch])]);
+    selectField('Nivel','level',[['','Nivel 1 y Nivel 2'],['Nivel 1','Nivel 1'],['Nivel 2','Nivel 2']]);
+    const metrics=[['a','Contestadas'],['h','Manejo'],['tmo','TMO'],['tr','Transferencias'],['avg','Contestadas por agente']];
+    selectField('Ordenar por','metric',metrics);
+    const fmt=n=>Number.isFinite(n)?new Intl.NumberFormat('es-VE',{maximumFractionDigits:2}).format(n):'N/D';
+    const clock=ms=>{
+      if(!Number.isFinite(ms))return 'N/D';
+      const s=Math.round(ms/1000);
+      return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':');
+    };
+    function table(parent,cols,lines){
+      const wrap=node('div','tp-wrap'),table=node('table'),head=node('thead'),tr=node('tr'),tbody=node('tbody');
+      wrap.tabIndex=0;
+      for(const label of cols){const h=node('th','',label);h.scope='col';tr.append(h);}
+      for(const values of lines){
+        const row=node('tr');values.forEach((v,i)=>{const cell=node(i?'td':'th','',String(v));if(!i)cell.scope='row';row.append(cell);});tbody.append(row);
+      }
+      head.append(tr);table.append(head,tbody);wrap.append(table);parent.append(wrap);
+    }
+    function aggregate(rows,key,size=1){
+      const sum=(key,arr=rows)=>{const vals=arr.map(r=>r[key]).filter(Number.isFinite);return vals.length?vals.reduce((a,b)=>a+b,0):null;};
+      const valid=rows.filter(r=>r.h>0&&Number.isFinite(r.ms));
+      const a=sum('a'),j=planned.get(key);
+      const covered=new Set(rows.filter(r=>Number.isFinite(r.a)).map(r=>r.person)).size;
+      const avg=covered===size&&size>0?a/size:null;
+      return {a,h:sum('h'),tr:sum('tr'),tmo:valid.length?sum('ms',valid)/sum('h',valid):null,j,avg,rate:j>0&&avg!==null?a/j:null};
+    }
+    function order(a,b){
+      const x=a[state.metric],y=b[state.metric];
+      return x==null?Number(y!=null):y==null?-1:state.metric==='tmo'?x-y:y-x;
+    }
+    const cols=['Contestadas','Por agente','Manejo','TMO','Transferencias'];
+    const cells=r=>[fmt(r.a),fmt(r.avg),fmt(r.h),clock(r.tmo),fmt(r.tr)];
+    function draw(){
+      for(const [key,b] of picks)b.setAttribute('aria-pressed',String(state.teams.has(key)));
+      summary.replaceChildren();body.replaceChildren();
+      const chosen=members.filter(m=>state.teams.has(m.key)&&(!state.level||state.level===m.level));
+      detail.hidden=!chosen.length;
+      if(!chosen.length){summary.append(node('p','','Selecciona equipos con personal del nivel elegido.'));return;}
+      const rows=source.filter(r=>chosen.includes(r.person)&&(!state.channel||state.channel===r.ch));
+      const results=definitions.filter(([key])=>state.teams.has(key)).map(([key,label])=>{
+        const subset=rows.filter(r=>r.person.key===key),count=chosen.filter(m=>m.key===key).length;
+        return {key,label,count,matched:new Set(subset.map(r=>r.person)).size,...aggregate(subset,key,count)};
+      }).filter(r=>r.count).sort(order);
+      const matched=new Set(rows.map(r=>r.person)).size;
+      const status=node('p','tp-status',results.length+' equipos · '+matched+' de '+chosen.length+' agentes con registro en la selección');
+      status.setAttribute('aria-live','polite');summary.append(status);
+      table(summary,['Equipo','Con registro',...cols],results.map(r=>[r.label,r.matched+' / '+r.count,...cells(r)]));
+      const peak=Math.max(0,...results.map(r=>r[state.metric]||0));
+      if(peak>0){
+        const chart=node('div','tp-chart');
+        chart.append(node('strong','',metrics.find(([k])=>state.metric===k)[1]+' por equipo'));
+        for(const r of results){
+          const row=node('div','tp-bar'),track=node('div','tp-track'),fill=node('div','tp-fill');
+          fill.style.width=(100*(r[state.metric]||0)/peak)+'%';track.append(fill);
+          row.append(node('span','',r.label),track,node('strong','',state.metric==='tmo'?clock(r.tmo):fmt(r[state.metric])));chart.append(row);
+        }
+        summary.append(chart);
+      }
+      const leaders=definitions.filter(([k,,,n])=>n&&results.some(r=>r.key===k)).map(([,label,,n])=>label+' · '+n.leader);
+      if(leaders.length)summary.append(node('p','tp-note','Líderes de madrugada · '+leaders.join('   |   ')));
+      summary.append(node('p','tp-note','TMO ponderado por interacciones manejadas con tiempo válido (hh:mm:ss). El promedio de contestadas por agente requiere datos de todos los integrantes seleccionados. Los totales usan los registros disponibles. N/D indica datos insuficientes.'));
+      const nightRows=results.filter(r=>r.key==='1'||r.key==='2').sort((a,b)=>a.key.localeCompare(b.key));
+      if(nightRows.length&&planned.size){
+        summary.append(node('h4','','Madrugada · Rendimiento por noche programada'));
+        table(summary,['Equipo','Noches programadas','Contestadas','Contestadas / noche'],nightRows.map(r=>[r.label,fmt(r.j),fmt(r.a),fmt(r.rate)]));
+        summary.append(node('p','tp-note','Se divide el total del período de cada equipo entre sus propias noches programadas hasta el corte. El total incluye actividad fuera del turno. El calendario no acredita asistencia efectiva.'));
+      }else if(nightRows.length)summary.append(node('p','tp-note','Sin calendario completo para calcular las noches programadas del período.'));
+      detailTitle.textContent='Rendimiento individual de la selección · '+chosen.length;
+      const individuals=chosen.map(m=>({...m,...aggregate(rows.filter(r=>r.person===m),m.key)})).sort(order);
+      table(body,['Agente','Equipo','Nivel','Sede','Función','Contestadas','Manejo','TMO','Transferencias'],individuals.map(m=>[m.name,m.label,m.level,m.site,m.role||'—',fmt(m.a),fmt(m.h),clock(m.tmo),fmt(m.tr)]));
+    }
+    draw();
+    box.append(node('p','tp-note','Los filtros de esta comparación son independientes del informe general que aparece debajo.'));
   }
 
   function personnelPanel() {
@@ -1784,6 +1958,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     const context=host.querySelector('#ui1-view-context');if(context)context.remove();
     if(ownScope[currentPage]){const note=node('div','ui1-view-context',ownScope[currentPage]);note.id='ui1-view-context';host.prepend(note);}
     personnelPanel();
+    teamPerformance();
     departmentSLA();
     if (!host.querySelector('#tn-people')) {
       showDutyCalendar();incidentFollowup();emptyViews();foldExecutiveArchive();decorateControls();decorateTables();if(currentPage!==repeatPage&&currentPage!=='Genesys Cloud')sectionLinks();
@@ -1814,11 +1989,11 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
-    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta'))return;
+    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});
