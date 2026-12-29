@@ -405,18 +405,19 @@ function renderCapacityBIV4(host,snapshot,staff){
   const form=n('div','bi-filterbar'),results=n('div','bi-grid'),message=n('p');message.setAttribute('aria-live','polite');
   const directory=staff?.supportDirectory;
   const agents=(directory?.rows||[]).filter(r=>/\bnivel\s*[12]\b/i.test(r[1]));
-  const roster=agents.length||null;
+  const accounts=staff?.rows?.filter(r=>/^soporte(?: técnico| tecnico)?$/i.test(r[1])&&/^agente$/i.test(r[3])).length;
+  const roster=(directory?agents.length:accounts)||null;
   const current=snapshot.date.slice(0,7),months=Object.keys(snapshot.executiveHistory||{}).filter(m=>m<current).sort().reverse();
   const prior=months.map(m=>({month:m,part:snapshot.executiveHistory[m]})).find(r=>[r.part?.support?.voice?.offered,r.part?.support?.message?.offered].every(Number.isSafeInteger));
   const historyDemand=prior?prior.part.support.voice.offered+prior.part.support.message.offered:null;
-  if(biV4ScenarioMemory.source!==directory){biV4ScenarioMemory.source=directory;biV4ScenarioMemory.staff=roster;}
+  if(biV4ScenarioMemory.source!==(directory||staff)){biV4ScenarioMemory.source=directory||staff;biV4ScenarioMemory.staff=roster;}
   if(biV4ScenarioMemory.staff===null&&roster>0)biV4ScenarioMemory.staff=roster;
   if(biV4ScenarioMemory.demand===null&&historyDemand!==null)biV4ScenarioMemory.demand=historyDemand;
   const fields=[['clients','Clientes activos actuales'],['staff','Agentes operativos (N1 y N2)'],['additional','Clientes adicionales'],['demand','Demanda mensual de referencia'],['uplift','Incremento de demanda de nuevos clientes (%)'],['reserve','Agentes de refuerzo']];
   const inputs={};
   for(const [key,label] of fields){const c=biFieldV4(form,label,'bi-capacity-'+key,[],biV4ScenarioMemory[key],'number');inputs[key]=c;if(key==='clients'||key==='staff')c.min='1';if(key==='uplift')c.step='1';}
   const info=n('p','',[
-    roster>0?'Plantilla de Soporte al '+fmt.stamp(directory.date)+' · '+fmt.num(directory.rows.length)+' personas. La base del simulador incluye '+fmt.num(roster)+' agentes de Nivel 1 y Nivel 2. Ajusta la disponibilidad según el turno.':'Completa la cantidad de agentes operativos. No hay una plantilla por nivel disponible.',
+    !directory&&accounts?'Directorio de Soporte no disponible. Se sugieren '+fmt.num(accounts)+' cuentas de agentes de Genesys al '+fmt.stamp(staff.date.slice(0,10))+'. Confirma cuántas personas están disponibles.':roster>0?'Plantilla de Soporte al '+fmt.stamp(directory.date)+' · '+fmt.num(directory.rows.length)+' personas. La base del simulador incluye '+fmt.num(roster)+' agentes de Nivel 1 y Nivel 2. Ajusta la disponibilidad según el turno.':'Completa la cantidad de agentes operativos. No hay una plantilla por nivel disponible.',
     prior?'Demanda sugerida: voz + mensajería de Soporte del cierre '+prior.month+'; correo no incluido. Se puede sustituir por una base oficial.':'Demanda mensual: completar manualmente si se desea proyectar interacciones.',
     'Cartera: introduce la cifra oficial de clientes activos. Los dos agentes de refuerzo iniciales son una hipótesis editable.'
   ].join(' '));
