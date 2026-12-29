@@ -1109,7 +1109,7 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
         ['Licencias Cloud CX 2',bySku('cloudCX2'),rows.length+' cuentas activas · '+staff.excluded+' eliminadas excluidas'],
         ['Divisiones de Genesys',divisions.length,unique(rows.map(r=>r[1])).length+' departamentos agrupados'],
         ['Áreas declaradas',areas.length,complete+' de '+rows.length+' cuentas con los cuatro campos completos'],
-        ['Plantilla de Soporte',supportData?.rows.length||sum||'N/D',supportData?'Personas registradas · '+supportData.date.split('-').reverse().join('/'):'Matriz histórica']
+        ['Plantilla de Soporte',matrix.length && Number.isFinite(sum) ? sum : 'N/D','Personas en la matriz interna · referencia independiente']
     ]) {
       const box=node('section','card pp-metric');box.append(node('strong','',label),node('span','pp-num',String(value)),caption(detail));stats.append(box);
     }
