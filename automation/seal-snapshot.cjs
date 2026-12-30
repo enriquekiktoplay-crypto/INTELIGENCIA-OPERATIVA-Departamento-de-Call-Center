@@ -24,7 +24,9 @@ if(snapshot.equivalentCuts){
   require('./equivalent-cuts.cjs').validate(snapshot.equivalentCuts);
   if(snapshot.date!==snapshot.equivalentCuts.cutoff)throw Error('Corte comparativo incompatible');
 }
-if(snapshot.kind==='expense-forecast-v1'){
+if(snapshot.kind==='document-review-v1'){
+ require('./secure-loaders-v1.js').validateReviewV1(snapshot);
+}else if(snapshot.kind==='expense-forecast-v1'){
  const {date,month,usage,fee,total,provider,reference}=snapshot;
  if(!/^20\d\d-\d\d-\d\d$/.test(date)||month!==date.slice(0,7)||provider!=='360dialog'||!/^EPR[0-9]+$/.test(reference)||
  ![usage,fee,total].every(n=>Number.isFinite(n)&&n>=0)||Math.round(total*100)!==Math.round(usage*100)+Math.round(fee*100))throw Error('Previsión sin conciliar');
@@ -60,7 +62,7 @@ const key=Buffer.from(crypto.hkdfSync('sha256',shared,salt,Buffer.from('thundern
 const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
 // These archives use the authenticated reader with gzip support.
 const json=Buffer.from(JSON.stringify(snapshot),'utf8');
-const payload=snapshot.kind==='section-coverage-v1' || snapshot.kind==='executive-history' || snapshot.kind==='tipifications' && (targetMonth!==undefined||snapshot.date.startsWith('2026-12-'))
+const payload=snapshot.kind==='document-review-v1' || snapshot.kind==='section-coverage-v1' || snapshot.kind==='executive-history' || snapshot.kind==='tipifications' && (targetMonth!==undefined||snapshot.date.startsWith('2026-12-'))
   ? require('node:zlib').gzipSync(json,{level:9}) : json;
 const ciphertext=Buffer.concat([cipher.update(payload),cipher.final(),cipher.getAuthTag()]);
 const envelope={version:1,publicKey:config.publicKey,ephemeral:ephemeral.publicKey.export({type:'spki',format:'der'}).toString('base64'),salt:salt.toString('base64'),iv:iv.toString('base64'),ciphertext:ciphertext.toString('base64')};

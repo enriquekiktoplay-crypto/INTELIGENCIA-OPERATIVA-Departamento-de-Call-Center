@@ -73,3 +73,20 @@ test('All source labels use their own dates and do not substitute the global cut
  assert.match(labels.WhatsApp,/3.12.2026.*parcial/);assert.match(labels['Reincidencias de soporte'],/08.12.2026/);
  assert.match(labels.Personal,/10.12.2026/);assert.match(labels['Genesys Cloud'],/09.12.2026/);
 });
+
+test('Document review validates rows and filters by menu and reporting period',()=>{
+ const {validateReviewV1}=require('../automation/secure-loaders-v1.js');
+ const report={kind:'document-review-v1',date:'2026-02-01',records:[{pages:['Demo'],months:['Enero'],title:'Prueba',note:'Origen',columns:['Nombre','Valor'],chart:1,rows:[['A',5],['B',10]]}]};
+ assert.equal(validateReviewV1(report),report);
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync('automation/interface-update-v1.js','utf8'),c);
+ const node=(tag,cls,text)=>({tag,cls,text,style:{},children:[],append(...a){this.children.push(...a)},setAttribute(){}});
+ const scope=node('div');
+ for(const [page,month] of [['Otra','annual'],['Demo','Febrero']])c.reviewCardsV1(scope,page,month,report,node);
+ assert.equal(scope.children.length,0);
+ for(const period of ['Enero','annual'])c.reviewCardsV1(scope,'Demo',period,report,node);
+ assert.equal(scope.children.length,2);
+ assert.match(JSON.stringify(scope),/50%/);
+ for(const row of [['A',-1],['A'],['<x>',5],['A','N.D.']]){
+  report.records[0].rows=[row];assert.throws(()=>validateReviewV1(report));
+ }
+});
