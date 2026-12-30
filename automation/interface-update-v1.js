@@ -1,6 +1,145 @@
 /* Presentation and navigation only. Operational values and credentials stay encrypted. */
+function showCurrentMonthV1(host,page,period,snapshot,node){
+ const data=snapshot.nextPeriodV1;
+ if(!data||period!=='annual'||host.querySelector('#adminForm42,#tn-current-period'))return;
+ const {op,tips,presence}=data,el=node('section','card'),num=v=>Number.isFinite(v)?v.toLocaleString('es-VE',{maximumFractionDigits:2}):'N/D';
+ const stamp=d=>d.split('-').reverse().join('/');
+ el.id='tn-current-period';
+ el.append(node('h3','','Mes en curso · '+stamp(op.date.slice(0,8)+'01')+' al '+stamp(op.date)));
+ const list=(heading,columns,rows)=>{
+  const details=node('details','');details.open=rows.length<=35;
+  details.append(node('summary','',heading+' · '+rows.length+' registros'));
+  const box=node('div','');box.style.cssText='overflow:auto;max-height:420px';
+  const table=node('table','');
+  for(const [i,row] of [columns,...rows].entries()){
+   const tr=node('tr','');row.forEach(v=>tr.append(node(i?'td':'th','',typeof v==='string'?v:num(v))));table.append(tr);
+  }
+  box.append(table);details.append(box);el.append(details);
+ };
+ const avg=(a,b)=>Number.isFinite(a)&&b>0?a/b:null;
+ if(['Dirección ejecutiva','Thor y Dakso','Control de información','WhatsApp','Último corte'].includes(page)){
+  el.append(node('p','','THOR · '+num(op.thor.total)+' conversaciones · '+num(op.thor.resolved)+' resueltas · '+num(op.thor.transferred)+' transferidas · WhatsApp '+num(op.whatsapp.total)));
+  list('Conversaciones',['Día','THOR','WhatsApp conciliado'],op.thor.days.map((v,i)=>[i+1,v,op.whatsappDaily?.[i]]));
+ }else if(['Genesys Cloud','Departamentos'].includes(page)){
+  list('Colas del mes',['Canal','Cola','Ofrecidas','Atendidas','Abandonos','SLA %','TMO (s)'],op.q.map(r=>[r[0],r[1],r[2],r[3],r[4],Number.isFinite(r[9])?avg(100*r[9],r[10]):null,avg(r[8],r[7]*1000)]));
+ }else if(page==='Estados usuarios'){
+  const select=node('select','');select.setAttribute('aria-label','Día de presencia');el.append(select);
+  presence.days.forEach(d=>select.add(new Option(stamp(d.date),d.date)));
+  select.value=op.date;select.onchange=()=>{
+   el.querySelector('details')?.remove();
+   list('Estados por jornada',['Agente','Dimensión','Estado','Minutos'],presence.days.find(d=>d.date===select.value).rows.flatMap(r=>r[2].map(([kind,state,ms])=>[r[1],kind==='P'?'Presencia':'Enrutamiento',state,ms/60000])));
+  };select.onchange();
+ }else if(page==='Rendimiento de agentes'){
+  list('Agentes',['Nombre','Canal','Atendidas','Transferencias','Salientes'],op.agents.map(r=>[r[1],r[2],r[3],r[6],r[7]]));
+ }else if(page==='Tipificaciones'){
+  for(const key of ['genesys','thor'])list(key.toUpperCase(),['Motivo','Cola','Conteo'],tips[key].mtd.rows.map(r=>[r.name||r.id,r.queue||'—',r.count]));
+ }else return;
+ el.append(node('p','','Las vistas históricas de 2026 se conservan por separado.'));host.prepend(el);
+}
+
+function sectionDatesV1(snapshot,duty,staff){
+ const stamp=d=>/^\d{4}-\d\d-\d\d/.test(d||'')?d.slice(0,10).split('-').reverse().join('/'):'Sin corte comprobado';
+ const today=stamp(snapshot.date),live=snapshot.sectionCoverageV1,meta=snapshot.metaDailyV1?.months?.filter(m=>m.days?.length).slice().sort((a,b)=>b.month-a.month)[0];
+ const metaText=meta?(meta.start+meta.days.length-1)+'/'+String(meta.month).padStart(2,'0')+'/2026'+(meta.partial?' · último día parcial':''):'Sin serie disponible';
+ const operational=(snapshot.loadStatus==='baseline'?'Respaldo · ':'Cierre operativo · ')+today;
+ const projects=[snapshot.incidentFollowup?.date,snapshot.newsV1?.date].filter(Boolean).sort().at(-1);
+ const notes={
+ 'Dirección ejecutiva':operational+' · Comparativa por cola '+stamp(live?.date)+' · Pulse '+stamp(snapshot.whatsappPulseV1?.to),
+ 'Genesys Cloud':operational+' · Colas y canales',
+ 'Departamentos':operational+' · SLA ponderado por cola',
+ 'Clientes y sedes':'Clientes activos · referencia del 01/12/2026. Pendiente una nueva base por sede.',
+ 'Thor y Dakso':operational+' · WhatsApp Pulse '+stamp(snapshot.whatsappPulseV1?.to)+(snapshot.whatsapp?.reconciled===false?' · Serie del informe mensual sin conciliar':''),
+ 'Tipificaciones':'Último informe del mes · '+stamp(snapshot.tipsDateV1),
+ 'Odoo':'Histórico hasta noviembre de 2026. Pendiente el extracto de diciembre.',
+ 'WhatsApp':'Último registro de Meta · '+metaText+' · Pulse de THOR · '+stamp(live?.pulse?.to)+' · Fuentes distintas',
+ 'Personal':'Inventario Genesys · '+stamp(staff?.date)+' · Plantilla interna · '+stamp(staff?.supportDirectory?.date),
+ 'Rendimiento de agentes':operational+' · Rendimiento acumulado',
+ 'Estados usuarios':operational+' · Presencia y enrutamiento · '+(snapshot.state?.consistency?.routingOverInterval?.length??'N/D')+' discrepancias de duración',
+ 'Guardias y horarios':duty?.january?'Calendario hasta enero de 2027':duty?.days?.length?'Última jornada · '+stamp(duty.days.at(-1).date):'Calendario sin verificar',
+ 'Reincidencias de soporte':'Último contacto en SharePoint · '+stamp(snapshot.supportFollowup?.date),
+ 'Gestión financiera':'Corte propio por factura. Las previsiones pendientes de conciliación no se suman como facturas.',
+ 'Impacto evolutivos':'Estudios por iniciativa. Consultar el período de cada medición.',
+ 'Incidentes y proyectos':'Última novedad documentada · '+stamp(projects),
+ 'Gestión regulatoria':'Corte por informe regulatorio. Sin cierre diario automático.',
+ 'Control de información':operational+' · Cobertura por fuente'
+ };
+ return notes;
+}
+function mountDatesV1(host,page,period,snapshot,duty,staff,node){
+ if(!snapshot||!host||host.querySelector('#adminForm42'))return;
+ const notes=sectionDatesV1(snapshot,duty,staff),text=notes[page];
+ if(!text)return;
+ const live=snapshot.sectionCoverageV1;
+ let scope=host.querySelector('#tn-source-dates');
+ const identity=JSON.stringify([page,period,text]);
+ if(scope?.dataset?.cut===identity)return;
+ scope?.remove();
+ scope=node('div','ui1-view-context');scope.id='tn-source-dates';scope.dataset.cut=identity;
+ scope.append(node('div','',text));
+ if(snapshot.missingPeriodV1)scope.append(node('div','','No se pudo verificar el corte de '+snapshot.missingPeriodV1+'. Se conserva el histórico.'));
+ if(snapshot.nextPeriodV1&&period!=='annual')scope.append(node('div','','El último mes está en Acumulado disponible.'));
+ if(page==='Control de información'){
+  const section=node('details','');section.open=true;
+  section.append(node('summary','','Fechas disponibles por sección'));
+  for(const [title,note] of Object.entries(notes)){
+   const row=node('p','');row.append(node('strong','',title+' · '),node('span','',note));section.append(row);
+  }
+  scope.append(section);
+ }
+ const selected=period==='annual'||period==='Diciembre';
+ const f=snapshot.expenseV1;
+ if(selected&&page==='Gestión financiera'&&f){
+  const usd=n=>n.toLocaleString('es-VE',{style:'currency',currency:'USD'});
+  scope.append(node('p','',f.provider+' · Proyección de diciembre al '+f.date.split('-').reverse().join('/')+' · '+f.reference+' · Consumo '+usd(f.usage)+' + comisión '+usd(f.fee)+' = '+usd(f.total)+'. Estimación sujeta a factura definitiva.'));
+ }
+ if(live&&['WhatsApp','Thor y Dakso','Dirección ejecutiva','Genesys Cloud','Departamentos','Control de información'].includes(page)&&(period==='annual'||(period==='Diciembre'&&live.date.startsWith('2026-12'))||!live.date.startsWith('2026-12'))){
+  const item=node('details',''),wa=page==='WhatsApp'||page==='Thor y Dakso';
+  item.append(node('summary','',wa?'Consultar conversaciones observadas de THOR por día · DAKSO Pulse':'Consultar ofertas de Genesys por día, canal, departamento y sede'));
+  item.addEventListener('toggle',()=>{
+   if(!item.open||item.querySelector('table'))return;
+   const months=Object.keys(live.reports).sort(),current=months[1],previous=months[0],num=x=>Number.isFinite(x)?x.toLocaleString('es-VE'):'N/D';
+   const choices=(label,options)=>{
+    const el=node('select','');el.setAttribute('aria-label',label);
+    for(const [id,title] of options)el.add(new Option(title,id));
+    const box=node('label','',label+' ');box.append(el);item.append(box);return el;
+   };
+   const groups=wa?null:liveChannelsV1(live.reports);
+   const channel=wa?null:choices('Canal',[['all','Todos'],['message','Mensajería'],['voice','Voz'],['email','Correo']]);
+   const area=wa?null:choices('Área',[['all','Todas'],['support','Soporte'],['sales','Ventas'],['corporate','Soporte corporativo'],['admin','Administración'],['other','Otras colas']]);
+   const sites=wa?null:choices('Sede',[['all','Todas'],...Array.from(new Set(months.flatMap(m=>Object.keys(groups.sites[m])))).sort().map(k=>[k,k])]);
+   const wrap=node('div','');wrap.style.overflow='auto';item.append(wrap);
+   const draw=()=>{
+    if(sites)sites.parentElement.hidden=area.value!=='admin';
+    wrap.replaceChildren();
+    const table=node('table',''),tr=(a,tag='td')=>{const r=node('tr','');for(const t of a)r.append(node(tag,'',t));table.append(r);return r};
+    const vector=m=>{
+     if(wa)return live.pulse.days;
+     const bySite=area.value==='admin'&&sites.value!=='all';
+     const series=bySite?Object.entries(groups.sites[m][sites.value]||{}).filter(([c])=>channel.value==='all'||channel.value===c).map(([,a])=>a):
+      Object.entries(groups.months[m]).filter(([c])=>channel.value==='all'||channel.value===c).flatMap(([,o])=>Object.entries(o).filter(([g])=>area.value==='all'||area.value===g).map(([,a])=>a));
+     return Array.from({length:live.reports[m].length},(_,i)=>series.length?series.reduce((n,v)=>n+v[i],0):null);
+    };
+    const a=vector(current),b=wa?[]:vector(previous),peak=Math.max(1,...a.filter(Number.isFinite));
+    const sum=v=>v.length&&v.every(Number.isFinite)?v.reduce((x,y)=>x+y,0):null;
+    wrap.append(node('p','',wa?'Conversaciones de WhatsApp en DAKSO. No representan mensajes facturados por Meta.':'Ofertas por cola. Las transferencias pueden sumar varias ofertas. Mensajería incluye todos los canales de mensaje. Sin serie se muestra N/D.'));
+    tr(['Día',current,...(wa?[]:[previous]),'Volumen actual'],'th');
+    a.forEach((v,i)=>{const r=tr([String(i+1),num(v),...(wa?[]:[num(b[i])]),'']);if(Number.isFinite(v)){const bar=node('div','');bar.style.cssText='background:#119b90;height:9px;border-radius:3px;width:'+100*v/peak+'%';r.lastChild.append(bar)}});
+    tr(['Total',num(sum(a)),...(wa?[]:[num(sum(b))]),''],'th');wrap.append(table);
+   };
+   for(const el of [channel,area,sites])if(el)el.onchange=draw;
+   draw();
+  });
+  scope.append(item);
+ }
+ host.prepend(scope);
+}
+
 function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null) {
   if (document.getElementById('interface-update-v1-style')) return;
+  const refreshedStaff=snapshot?.sectionCoverageV1?.staff;
+  if(refreshedStaff&&(!staff?.date||Date.parse(refreshedStaff.date)>Date.parse(staff.date))){
+    staff={...staff,...refreshedStaff,unavailable:false};
+  }
   const host = document.getElementById('content');
   const menu = document.getElementById('nav');
   const aside = document.querySelector('aside');
@@ -1094,7 +1233,8 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   }
 
   function incidentFollowup() {
-    const data=snapshot?.incidentFollowup;
+    const prior=snapshot?.incidentFollowup,add=snapshot?.newsV1;
+    const data=!add?prior:!prior?add:{date:prior.date>add.date?prior.date:add.date,items:[...add.items,...prior.items.filter(p=>!add.items.some(a=>p.title===a.title&&p.date===a.date))].sort((a,b)=>b.date.localeCompare(a.date))};
     if (currentPage!=='Incidentes y proyectos' || !data || host.querySelector('#adminForm42,#incident-followup')) return;
     const dateLabel=date=>date.split('-').reverse().join('/');
     const monthly=new Intl.DateTimeFormat('es',{month:'long',timeZone:'UTC'}).format(new Date(data.date+'T12:00:00Z'));
@@ -2147,6 +2287,8 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
     organizeGenesysCloud();
     if(currentPage==='Genesys Cloud')sectionLinks();
     metaComparison();
+    mountDatesV1(host,page,periodControl.value,snapshot,duty,staff,node);
+    showCurrentMonthV1(host,page,periodControl.value,snapshot,node);
     host.querySelectorAll('svg.execPlot').forEach(svg=>{const h=svg.closest('.card')?.querySelector('h3');if(h?.id)svg.setAttribute('aria-labelledby',h.id);});
     if(pageBefore!==currentPage){announcer.textContent=currentPage;pageBefore=currentPage;}
     if(restoring){const control=document.getElementById(restoring.id);if(control&&control.isConnected){control.focus({preventScroll:true});window.scrollTo({top:restoring.y,behavior:'instant'});}restoring=null;}
@@ -2156,11 +2298,11 @@ function installInterfaceUpdateV1(snapshot,duty=null,staff=null,slaHistory=null)
   const previousShow=show;
   show=function(){const previousPage=currentPage;const result=arguments[0]===repeatPage?showRepeatPage():previousShow.apply(this,arguments);integrateStateFilters();if(previousPage!==currentPage){restoring=null;setMenu(false,false);focusAfterNavigation=true;}queueRefresh();return result;};
   document.addEventListener('change',e=>{
-    if(e.target.closest?.('#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))return;
+    if(e.target.closest?.('#tn-current-period,#tn-source-dates,#tn-people,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))return;
     if(host.contains(e.target)&&e.target.id&&!e.target.closest('.ui1-table-tools')&&e.target.id!=='ui1-section-select')restoring={id:e.target.id,y:window.scrollY};
     if(host.contains(e.target)||e.target===periodControl)queueRefresh();
   },true);
-  host.addEventListener('click',e=>{if(!e.target.closest('.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))queueRefresh();});
+  host.addEventListener('click',e=>{if(!e.target.closest('#tn-current-period,#tn-source-dates,.ui1-table-tools,#ui1-section-links,#tn-people,#tn-sla,#tn-roster,#tn-bi-v4,#tn-exec-voice,#tn-capacity-v4,#tn-meta,#tn-performance,#tn-team-states'))queueRefresh();});
   menu.addEventListener('click',e=>{if(e.target.closest('button')){focusAfterNavigation=e.detail===0;setMenu(false,false);queueRefresh();}});
   let printState=[],printing=false;
   window.addEventListener('beforeprint',()=>{if(printing)return;printing=true;host.querySelector('#tn-people')?.dispatchEvent(new Event('tn-print'));printState=Array.from(host.querySelectorAll('details')).map(el=>[el,el.open]);printState.forEach(([el])=>{el.open=true;});});

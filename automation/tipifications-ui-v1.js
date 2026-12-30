@@ -249,6 +249,29 @@ function comparisonPeriodV1(search, control) {
   return option?.value || null;
 }
 
+function liveChannelsV1(reports){
+ const months={},sites={};
+ for(const [period,source] of Object.entries(reports)){
+  const groups=months[period]={},locations=sites[period]=Object.create(null);
+  const add=(obj,key,values)=>{
+   if(!Object.hasOwn(obj,key))obj[key]=Array(source.length).fill(0);
+   values.forEach((n,i)=>{obj[key][i]+=n;});
+  };
+  for(const medium of ['voice','message','email']){
+   groups[medium]={};
+   for(const [queue,counts] of source[medium]){
+    const group=/corporativ/i.test(queue)?'corporate':/admin/i.test(queue)?'admin':/ventas/i.test(queue)?'sales':/soporte/i.test(queue)?'support':'other';
+    add(groups[medium],group,counts);
+    if(group==='admin'){
+     const name=queue.replace(/^.*?admin[_ ](?:mail[_ ])?/i,'').replace(/_/g,' ').trim();
+     if(!locations[name])locations[name]={};
+     add(locations[name],medium,counts);
+    }
+   }
+  }
+ }
+ return {months,sites};
+}
 function equivalentCutsPanel(host, cuts, current, history, choice, selectedPeriod) {
   const section = document.createElement('section');
   section.className = 'card';
@@ -278,10 +301,14 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
   const isGenesys = d => Object.hasOwn(d,'thorGenesys');
   const platform = d => isGenesys(d) ? 'Genesys' : 'DAKSO';
   const bySource = historical && isGenesys(periods[0].days[0]);
-  const registry=cuts?.channelCuts?.months;
+  const canSwitch=!historical&&keys.every(k=>cuts?.channelCuts?.live?.[k]);
+  const live=canSwitch&&choice.feed!=='register';
+  const source=live?liveChannelsV1(cuts.channelCuts.live):cuts?.channelCuts;
+  const registry=source?.months;
   const available=keys.some(k=>registry?.[k]);
-  const media={all:'Todos los medios',wa:'WhatsApp',voice:'Voz',email:'Correo',social:'Instagram'};
+  const media=live?{all:'Todos los medios',message:'Mensajería',voice:'Voz',email:'Correo'}:{all:'Todos los medios',wa:'WhatsApp',voice:'Voz',email:'Correo',social:'Instagram'};
   const areas={all:'Todos los departamentos',admin:'Administrativo',support:'Soporte',sales:'Ventas',corporate:'Soporte Corporativo',social:'Redes sociales'};
+  if(live)areas.other='Otras colas';
   const options = available ? {interactions:'Interacciones por medio y departamento'} : {};
   if (bySource) options.thorBySource = periods[1].days.every(isGenesys)
     ? 'Thor · Genesys' : 'Thor · Genesys y DAKSO';
@@ -305,11 +332,21 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     controls.append(label);
     return input;
   }
+  if(canSwitch){
+    const feed=select('Fuente de interacciones');
+    feed.add(new Option('Genesys · ofrecidas','genesys'));
+    if(cuts.channelCuts.months)feed.add(new Option('Registro histórico del Contact Center','register'));
+    feed.value=live?'genesys':'register';
+    feed.onchange=()=>{
+     Object.assign(choice,{feed:feed.value,channel:'all',area:'all',site:'all',metric:'interactions'});
+     section.remove();equivalentCutsPanel(host,cuts,current,history,choice,selectedPeriod);
+    };
+  }
   const picker = select('Indicador');
   for (const [key, text] of Object.entries(options)) picker.add(new Option(text,key));
   picker.value = activeMetric();
   let channel,department,site;
-  const siteData=cuts?.channelCuts?.sites;
+  const siteData=source?.sites;
   const sites=[...new Set(keys.flatMap(k=>Object.keys(siteData?.[k]||{})))].sort((a,b)=>a.localeCompare(b,'es'));
   const siteLabel=name=>name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   function siteCount(date,name){
@@ -382,7 +419,7 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
         if(!period)return null;
         const group=department.value;
         if(group==='admin'&&site&&site.value!=='all')return siteCount(day.date,site.value);
-        const list=channel.value==='all'?['wa','voice','email','social']:[channel.value];
+        const list=channel.value==='all'?(live?['message','voice','email']:['wa','voice','email','social']):[channel.value];
         const values=[];
         for(const key of list){
           const rows=period[key];
@@ -520,14 +557,14 @@ function equivalentCutsPanel(host, cuts, current, history, choice, selectedPerio
     const table=(h,b)=>'<div style="overflow:auto"><table><thead><tr><th>'+h+'</th><th>'+names[0]+'</th><th>'+names[1]+'</th><th>Diferencia</th><th>Variación relativa</th></tr></thead><tbody>'+b+'</tbody></table></div>';
     const info=[];
     if(interactions){
-      info.push('Fuente: registro diario de Contact Center. Se suman las gestiones por departamento. Un contacto transferido puede generar varias gestiones. THOR se consulta por separado en Indicador.');
+      if(live)info.push('Genesys Cloud · ofertas por cola y canal. Mensajería incluye los canales de mensaje registrados en Genesys. Las transferencias pueden generar varias ofertas.');else info.push('Fuente: registro diario de Contact Center. Se suman las gestiones por departamento. Un contacto transferido puede generar varias gestiones. THOR se consulta por separado en Indicador.');
       if(administrative){
         info.push('Cada sede suma los medios registrados. N/D indica que la sede no tiene un registro para el medio o período elegido.');
-        if(channel.value==='all'){
+        if(!live&&channel.value==='all'){
           const missing=sites.filter(name=>(!selectedSite||name===selectedSite)&&keys.some(k=>siteData[k]?.[name]&&!siteData[k][name].email));
           if(missing.length)info.push('Sin desglose de correo para '+missing.map(siteLabel).join(' y ')+'.');
         }
-      }else if(department.value==='all'||department.value==='admin')info.push('Administrativo reúne todas las sedes. Instagram se contabiliza aparte de WhatsApp.');
+      }else if(!live&&(department.value==='all'||department.value==='admin'))info.push('Administrativo reúne todas las sedes. Instagram se contabiliza aparte de WhatsApp.');
       if(partial)info.push('Faltan registros en la selección. Se muestran los subtotales disponibles y se omite la variación.');
     } else if (combined) {
       const mixed=segments.some(s=>s.length>1);
